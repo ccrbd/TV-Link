@@ -6,7 +6,12 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.graphics.Bitmap
+import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Environment
+import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -75,6 +80,57 @@ object Library {
         }
         job?.cancel()
         job = scope.launch { if (videos.value != null) delay(500); runCatching { videos.value = read(app) } }
+    }
+
+    private val EXT = setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "3gp", "ts", "flv", "wmv", "mpg", "mpeg")
+    @Volatile private var looked = 0L
+
+    /**
+     * Some apps save videos without telling Android, so other apps (like this one) do not see them, while players
+     * such as MX Player find them by looking in the folders. This looks in the folders for videos of the last 60 days
+     * that Android does not know yet, and asks Android to add them. Returns how many new videos appeared, and the
+     * folders of videos Android still keeps hidden (a folder with a .nomedia file, as Telegram makes).
+     * [always] false: at most once every two minutes.
+     */
+    class Found(val added: Int, val hidden: List<String>)
+    suspend fun rescan(c: Context, always: Boolean): Found = withContext(Dispatchers.IO) {
+        val app = c.applicationContext
+        val now = System.currentTimeMillis()
+        if (!allowed(app) || (!always && now - looked < 120_000)) return@withContext Found(0, emptyList())
+        looked = now
+        val before = videos.value ?: read(app)
+        val root = Environment.getExternalStorageDirectory()
+        val known = before.mapTo(HashSet()) { v -> if (v.data.isNotEmpty()) v.data else root.path + "/" + v.rel + v.file }
+        val since = now - 60L * 24 * 3600_000
+        val found = ArrayList<String>(); var seen = 0
+        fun walk(d: File, depth: Int) {
+            if (depth > 6 || seen > 40_000 || found.size >= 300) return
+            for (f in d.listFiles() ?: return) {
+                seen++
+                if (f.name.startsWith(".")) continue
+                if (f.isDirectory) {
+                    if (depth == 0 && f.name == "Android") walk(File(f, "media"), 2) // apps' own folders: only the media ones are shared
+                    else walk(f, depth + 1)
+                } else if (f.extension.lowercase() in EXT && f.path !in known) {
+                    val t = f.lastModified()
+                    if (t > since && t < now - 10_000 && f.length() > 0) found.add(f.path) // not one still being written
+                }
+            }
+        }
+        runCatching { walk(root, 0) }
+        // Android 11 and later show apps only the files it already knows, so also ask it to look through the usual
+        // download folders itself (it skips files it has seen).
+        if (Build.VERSION.SDK_INT >= 30) found.addAll(listOf(Environment.DIRECTORY_DOWNLOADS, Environment.DIRECTORY_MOVIES, "Telegram", "Android/media")
+            .map { File(root, it) }.filter { it.isDirectory }.map { it.path })
+        if (found.isNotEmpty()) {
+            val done = CountDownLatch(found.size)
+            MediaScannerConnection.scanFile(app, found.toTypedArray(), null) { _, _ -> done.countDown() }
+            done.await(20, TimeUnit.SECONDS)
+        }
+        val after = runCatching { read(app) }.getOrNull() ?: return@withContext Found(0, emptyList())
+        videos.value = after
+        val nowKnown = after.mapTo(HashSet()) { v -> if (v.data.isNotEmpty()) v.data else root.path + "/" + v.rel + v.file }
+        Found((after.size - before.size).coerceAtLeast(0), found.filter { it !in nowKnown && !File(it).isDirectory }.mapNotNull { File(it).parentFile?.name }.distinct())
     }
 
     private fun read(c: Context): List<Video> {

@@ -2,6 +2,8 @@ package com.tvlink.phone
 
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -50,6 +52,7 @@ fun SearchField(q: String, hint: String, modifier: Modifier = Modifier, set: (St
         colors = TextFieldDefaults.colors(focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent, focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh, unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh))
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun VideosScreen(askVideos: () -> Unit) {
     val c = LocalContext.current
@@ -65,6 +68,20 @@ fun VideosScreen(askVideos: () -> Unit) {
     LaunchedEffect(chosen.isNotEmpty()) { if (chosen.isNotEmpty() && tip) { tip = false; prefs.edit().putBoolean("selTip", true).apply() } }
     var hint by remember { mutableStateOf(!unlimited(c) && !prefs.getBoolean("bg", false)) }
     val videos = all
+    // Videos other apps saved without telling Android: looked for when this opens, and when pulled down.
+    var looking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { Library.rescan(c, false) }
+    fun lookAgain() = scope.launch {
+        looking = true
+        val f = try { Library.rescan(c, true) } finally { looking = false }
+        val n = f.added
+        Tv.notes.tryEmit(Tv.Note(text = when {
+            f.hidden.isNotEmpty() -> (if (n > 0) "Found $n new. " else "") + "Android hides the videos in ${f.hidden.take(2).joinToString(" and ")} from other apps. Share one from the app that shows it and choose Play on TV."
+            n > 0 -> "Found $n new video${if (n == 1) "" else "s"}"
+            else -> "No new videos found. One still missing? Share it from the app that shows it and choose Play on TV."
+        }, action = if (f.hidden.isNotEmpty() || n == 0) "OK" else null))
+    }
     if (videos == null) {
         Column(Modifier.fillMaxSize().padding(32.dp), Arrangement.Center, Alignment.CenterHorizontally) {
             if (Library.allowed(c)) CircularProgressIndicator()
@@ -115,7 +132,7 @@ fun VideosScreen(askVideos: () -> Unit) {
         }
         val list = rememberLazyListState()
         LaunchedEffect(sort, folder, folders) { list.scrollToItem(0) }
-        Box(Modifier.fillMaxSize()) {
+        androidx.compose.material3.pulltorefresh.PullToRefreshBox(looking, { lookAgain() }, Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
                 if (tip && !hint && q.isEmpty() && folder == null && chosen.isEmpty() && shown.size > 1) item("tip") {
                     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -155,6 +172,11 @@ fun VideosScreen(askVideos: () -> Unit) {
                 if (shown.isEmpty()) item("none") { Text(if (videos.isEmpty()) "There are no videos on this phone" else "Nothing found", Modifier.fillMaxWidth().padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(shown, { it.id }) { v ->
                     VideoRow(v, places[Tv.me + v.path], v.id in chosen, { if (chosen.isEmpty()) Tv.playNow(listOf(v)) else chosen = if (v.id in chosen) chosen - v.id else chosen + v.id }, { chosen = chosen + v.id }, chosen.isEmpty())
+                }
+                if (q.isEmpty() && folder == null && chosen.isEmpty()) item("missing") {
+                    TextButton({ lookAgain() }, Modifier.fillMaxWidth().padding(horizontal = 8.dp), enabled = !looking) {
+                        Text(if (looking) "Looking for new videos…" else "A video missing? Look again", textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
                 }
             }
             ScrollBar(list)
