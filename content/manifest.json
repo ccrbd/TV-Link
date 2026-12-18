@@ -1,0 +1,22 @@
+{
+ "commit": "99ddb0177da2bafae39e5012f90898701e9a0daa",
+ "files": {
+  "index.html": {
+   "from": "tv/src/main/assets/index.html",
+   "sha256": "9c33ee0e5bfca48ab89a123e7a3c16706852e399e055a6be5c4ec91f0f0f5ad1",
+   "size": 119862
+  },
+  "lists/Bangladesh.m3u": {
+   "from": "tv/src/main/assets/lists/Bangladesh.m3u",
+   "sha256": "a372664d37ad6f4583679b55cf15fcf86f62ba2a0554294af908218028b5e809",
+   "size": 4192
+  },
+  "web/fill.js": {
+   "from": "tv/src/main/assets/web/fill.js",
+   "sha256": "74b19b2e7a1b1d286ee3c39a4fbb546f2dd664e2a993d6f621ba92fc599a7288",
+   "size": 1836
+  }
+ },
+ "minApp": 25,
+ "version": 4
+}
