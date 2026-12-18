@@ -29,8 +29,8 @@ object Relay {
     private const val AHEAD = 4 // pieces asked for before they are needed: keeps far-away computers fast
     // A phone away from home may send slowly (a VPN over mobile data): smaller pieces, fewer asked ahead,
     // so a jump in the video is not stuck behind pieces nobody needs any more.
-    private const val PHONE_PIECE = 256 * 1024
-    private const val PHONE_AHEAD = 3
+    private const val PHONE_PIECE = 128 * 1024
+    private const val PHONE_AHEAD = 2
     private val pages = ConcurrentHashMap<String, (String) -> Unit>()
     private val waiting = ConcurrentHashMap<Int, CompletableFuture<Piece?>>()
     private val sized = ConcurrentHashMap.newKeySet<Int>()

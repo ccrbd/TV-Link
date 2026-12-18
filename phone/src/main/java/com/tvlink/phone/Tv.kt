@@ -260,13 +260,14 @@ object Tv {
         return ws
     }
 
-    fun stop() { loop?.cancel(); loop = null; ws?.cancel(); ws = null; data?.cancel(); data = null; link.value = Link.OFF; player.value = Player(); show.value = ShowState(); server?.stop(); server = null }
+    fun stop() { loop?.cancel(); loop = null; ws?.cancel(); ws = null; data?.cancel(); data = null; Shrink.stopAll(); link.value = Link.OFF; player.value = Player(); show.value = ShowState(); server?.stop(); server = null }
 
     private val local by lazy { OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build() }
     private val FILE_PATH = Regex("/[a-z]/[A-Za-z0-9._-]{1,100}")
     /** Pieces are read and sent two at a time, in the order asked, so the one needed first goes first. */
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private val reads = Dispatchers.IO.limitedParallelism(2)
+    private val shrinkReads = Dispatchers.IO.limitedParallelism(1)
     private val cancelled = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Int, Boolean>())
     private val told = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
@@ -291,7 +292,7 @@ object Tv {
         val req = Request.Builder().url("ws://$host:$port/").build()
         data = client(nowRoute).newBuilder().pingInterval(0, TimeUnit.SECONDS).build().newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(w: WebSocket, r: Response) {
-                w.send(JSONObject().put("t", "auth").put("token", prefs.getString("token", "")).put("data", true).put("files", true).toString())
+                w.send(JSONObject().put("t", "auth").put("token", prefs.getString("token", "")).put("data", true).put("files", true).put("small", true).toString())
             }
             override fun onMessage(w: WebSocket, text: String) {
                 val m = runCatching { JSONObject(text) }.getOrNull() ?: return
@@ -310,9 +311,13 @@ object Tv {
     private fun serveRead(m: JSONObject, w: WebSocket) {
         val r = m.optInt("r"); val path = m.optString("f"); val o = m.optLong("o"); val n = m.optInt("n")
         val port = server?.listeningPort ?: 0
-        scope.launch(reads) {
+        // Smaller copies one read at a time, in the TV's order: a copy starts where the first read asks.
+        scope.launch(if (path.startsWith("/z/")) shrinkReads else reads) {
             if (cancelled.remove(r)) return@launch
-            val got: Pair<Long, ByteArray>? = runCatching {
+            val small = path.startsWith("/z/") && !Shrink.asIs(app, path.removePrefix("/z/"))
+            val got: Pair<Long, ByteArray>? = if (small) runCatching { Shrink.read(app, path.removePrefix("/z/"), o, n) ?: error("could not make a smaller copy") }
+                .onFailure { tellTv(path, it.toString().take(200)) }.getOrNull() else runCatching {
+                val path = if (path.startsWith("/z/")) "/v/" + path.removePrefix("/z/") else path
                 require(port > 0 && o >= 0 && n in 1..(1 shl 20) && FILE_PATH.matches(path))
                 val req = Request.Builder().url("http://127.0.0.1:$port$path?k=$key" + if (path.startsWith("/p/")) "&s=1" else "").header("Range", "bytes=$o-${o + n - 1}").build()
                 local.newCall(req).execute().use { res ->

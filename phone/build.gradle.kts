@@ -15,8 +15,8 @@ android {
         applicationId = "com.tvlink.phone"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "1.4.3"
+        versionCode = 10
+        versionName = "1.5.0"
     }
     signingConfigs {
         create("own") {
@@ -45,5 +45,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.2")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.nanohttpd:nanohttpd:2.3.1")
+    implementation("androidx.media3:media3-transformer:1.11.1")
+    implementation("androidx.media3:media3-effect:1.11.1")
     testImplementation("junit:junit:4.13.2")
 }

@@ -368,7 +368,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
                 dev = found
                 if (o.optBoolean("cast")) { cast = true; return }
                 // A phone's file connection: its files go here, so they never hold up the commands on its main one.
-                if (o.optBoolean("data")) { files.add(this); Relay.attach(found.id, relay); Log.add("${found.name} sends its files through its connection"); Playback.sourceBack(found.id); Show.sourceBack(found.id); return }
+                if (o.optBoolean("data")) { if (o.optBoolean("small")) Devices.small.add(found.id) else Devices.small.remove(found.id); files.add(this); Relay.attach(found.id, relay); Log.add("${found.name} sends its files through its connection"); Playback.sourceBack(found.id); Show.sourceBack(found.id); return }
                 val port = o.optInt("port"); val key = o.optString("key")
                 val phone = port in 1..65535 && KEY.matches(key)
                 if (phone) Devices.setSource(found.id, Devices.Source(ip, port, key))

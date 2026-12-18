@@ -109,7 +109,20 @@ class PlayerActivity : Activity() {
     private lateinit var notice: TextView
 
     private val hide = Runnable { if (state == "playing") { panel.visibility = View.GONE; subView.lift = 0 } }
-    private val applySeek = Runnable { val t = target; val p = player; if (t >= 0 && p != null) { engine { p.time = t }; moved = now(); main.postDelayed(seekDone, 1500) } }
+    private val applySeek = Runnable {
+        val t = target; val p = player; val len = length
+        if (t >= 0 && p != null) { engine { if (bySpot && len > 0) p.position = (t.toDouble() / len).toFloat() else p.time = t }; moved = now(); main.postDelayed(seekDone, 1500) }
+    }
+    /** A phone's smaller copy: jumps go by position (time / length), and a start in the middle waits for the length. */
+    @Volatile private var bySpot = false
+    @Volatile private var startAt = 0L
+    /** The jump to where a smaller copy should start, once the engine plays it and knows its length. */
+    private fun startSpot() {
+        val at = startAt
+        if (at <= 0 || state != "playing" || length <= 0 || player == null) return
+        startAt = 0; target = at; time = at
+        main.removeCallbacks(seekDone); main.removeCallbacks(applySeek); main.post(applySeek)
+    }
     private val seekDone = Runnable { target = -1 }
     private var retry: Runnable? = null
     private val tick = object : Runnable { override fun run() { watch(); main.postDelayed(this, 1000) } }
@@ -233,8 +246,13 @@ class PlayerActivity : Activity() {
                 p.stop()
                 val m = Media(v, Uri.parse(url))
                 m.setHWDecoderEnabled(!software, false)
-                m.addOption(":network-caching=" + if (i.phone) 1500 else 4000)
-                if (from > 0) m.addOption(":start-time=" + from / 1000.0)
+                val small = url.contains("/z/")
+                bySpot = small; startAt = if (small) from else 0
+                m.addOption(":network-caching=" + if (small) 3000 else if (i.phone) 1500 else 4000)
+                // A phone's smaller copy is made as it plays, from the spot asked for: jump by position, not by searching
+                // for a time (the engine cannot jump by time in it; see seekTo and startAt).
+                if (small) m.addOption(":ts-seek-percent")
+                if (from > 0 && !small) m.addOption(":start-time=" + from / 1000.0)
                 if (wantPause) m.addOption(":start-paused")
                 p.media = m
                 m.release()
@@ -250,12 +268,12 @@ class PlayerActivity : Activity() {
             MediaPlayer.Event.Vout -> { vouts = e.voutCount; return }
             MediaPlayer.Event.Playing -> {
                 if (!applied) { applied = true; applySubs() }
-                state = "playing"; moved = now(); if (steady == 0L) steady = now(); show("playing") }
+                state = "playing"; moved = now(); if (steady == 0L) steady = now(); show("playing"); startSpot() }
             MediaPlayer.Event.Paused -> { state = "paused"; show("paused") }
             MediaPlayer.Event.TimeChanged -> if (target < 0 && e.timeChanged > 0) {
                 if (!ready) { ready = true; log("player ready after ${(now() - opened) / 1000}s"); runCatching { readyFile().createNewFile() } }
                 if (e.timeChanged != time) moved = now(); time = e.timeChanged; timeAt = now(); return }
-            MediaPlayer.Event.LengthChanged -> if (e.lengthChanged > 0) length = e.lengthChanged
+            MediaPlayer.Event.LengthChanged -> if (e.lengthChanged > 0) { length = e.lengthChanged; startSpot() }
             MediaPlayer.Event.Buffering -> { buffer = e.buffering.toInt(); if (buffer in 1..99) moved = now(); return }
             MediaPlayer.Event.EndReached -> { if (length > 0 && time < length - 15_000) failed("stopped early at ${time / 1000} of ${length / 1000}s") else ended(); return }
             MediaPlayer.Event.EncounteredError -> { failed("error at ${time / 1000}s"); return }

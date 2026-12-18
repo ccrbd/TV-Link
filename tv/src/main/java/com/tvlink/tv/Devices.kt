@@ -87,9 +87,14 @@ object Devices {
     val direct = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     /** Where this TV's player gets a file of a phone: from the phone itself, or through its connection. */
+    /** Phones that send smaller copies of videos through their own connection (see [fileUrl]). */
+    val small: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
     fun fileUrl(id: String, path: String): String? {
         val s = sources[id] ?: return null
-        if (direct[id] == false && Relay.online(id) && Relay.PHONE_PATH.matches(path)) return Relay.phoneAddress(id, path)
+        if (direct[id] == false && Relay.online(id) && Relay.PHONE_PATH.matches(path))
+            // Through the phone's own connection (mobile data), phones that can make a smaller copy of a video send that.
+            return Relay.phoneAddress(id, if (id in small && path.startsWith("/v/")) "/z/" + path.removePrefix("/v/") else path)
         return "http://${s.host}:${s.port}$path?k=${s.key}"
     }
 

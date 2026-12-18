@@ -1,5 +1,9 @@
 package com.tvlink.phone
 
+import androidx.compose.foundation.clickable
+
+import androidx.compose.material3.RadioButton
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
@@ -174,6 +178,7 @@ private fun Main(askVideos: () -> Unit) {
     var big by rememberSaveable { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
     var forget by remember { mutableStateOf(false) }
+    var away by remember { mutableStateOf(false) }
     val player by Tv.player.collectAsState(); val queue by Tv.queue.collectAsState()
     val link by Tv.link.collectAsState(); val name by Tv.name.collectAsState(); val info by Tv.info.collectAsState(); val show by Tv.show.collectAsState()
     val offer by MainActivity.offer.collectAsState()
@@ -197,6 +202,7 @@ private fun Main(askVideos: () -> Unit) {
                         IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
                         DropdownMenu(menu, { menu = false }) {
                             if (!unlimited(c)) DropdownMenuItem({ Text("Keep running in the background") }, { menu = false; askUnlimited(c) })
+                            DropdownMenuItem({ Text("Videos away from home: ${Shrink.size(c).label}") }, { menu = false; away = true })
                             DropdownMenuItem({ Text("Use another TV") }, { menu = false; forget = true })
                             DropdownMenuItem({ Text("App ${BuildConfig.VERSION_NAME}, TV ${info.version.ifEmpty { "?" }}") }, {}, enabled = false)
                         }
@@ -232,6 +238,18 @@ private fun Main(askVideos: () -> Unit) {
     LaunchedEffect(player.on) { if (!player.on) { delay(400); if (!Tv.player.value.on) big = false } }
     if (paste) PasteDialog { paste = false }
     offer?.let { o -> OfferDialog(o) { MainActivity.offer.value = null } }
+    if (away) AlertDialog({ away = false }, title = { Text("Videos away from home") },
+        text = {
+            Column {
+                Text("When the TV can reach this phone only through its own connection (mobile data, VPN), the phone makes a smaller copy as the video plays. At home on Wi-Fi videos always go as they are.", style = MaterialTheme.typography.bodyMedium)
+                val now = Shrink.size(c)
+                Shrink.Size.entries.forEach { s ->
+                    Row(Modifier.fillMaxWidth().clickable { Shrink.setSize(c, s); away = false }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(s == now, { Shrink.setSize(c, s); away = false }); Text(s.label)
+                    }
+                }
+            }
+        }, confirmButton = { TextButton({ away = false }) { Text("Close") } })
     if (forget) AlertDialog({ forget = false }, title = { Text("Use another TV?") }, text = { Text("This phone forgets $name. To use it again, enter a new code from the TV.") },
         confirmButton = { TextButton({ forget = false; Tv.forget() }) { Text("Forget $name") } }, dismissButton = { TextButton({ forget = false }) { Text("Cancel") } })
 }
