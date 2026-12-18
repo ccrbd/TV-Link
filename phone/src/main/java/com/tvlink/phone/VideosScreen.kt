@@ -99,6 +99,8 @@ fun VideosScreen(askVideos: () -> Unit) {
     fun pick(at: String) { Tv.add(shown.filter { it.id in chosen }, at); chosen = emptySet() }
 
     Column {
+        // Search and filters slide away while the list is read; the bar for chosen videos stays.
+        Column(Modifier.hideUp(chosen.isEmpty())) {
         if (chosen.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ chosen = emptySet() }) { Icon(Icons.Rounded.Close, "Cancel") }
@@ -129,6 +131,7 @@ fun VideosScreen(askVideos: () -> Unit) {
                     for (s in Sort.entries) DropdownMenuItem({ Text(s.label) }, { sort = s; prefs.edit().putString("sort", s.name).apply(); menu = false }, trailingIcon = { if (s == sort) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) })
                 }
             }
+        }
         }
         val list = rememberLazyListState()
         LaunchedEffect(sort, folder, folders) { list.scrollToItem(0) }

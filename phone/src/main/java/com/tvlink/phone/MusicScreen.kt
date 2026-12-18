@@ -112,7 +112,7 @@ fun MusicScreen() {
     if (group != null) {
         val list = remember(songs, group, by) { songs.filter { key(it) == group }.let { l -> if (by == By.ALBUMS) l else l.sortedBy { it.title.lowercase() } } }
         Column {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.hideUp().fillMaxWidth().padding(horizontal = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ group = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, by.label) }
                 Column(Modifier.weight(1f)) {
                     Text(group!!, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
@@ -125,8 +125,8 @@ fun MusicScreen() {
         return
     }
     Column {
-        SearchField(q, "Search ${songs.size} songs", Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { q = it }
-        Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (b in By.entries) FilterChip(by == b, { by = b }, { Text(b.label) }) }
+        SearchField(q, "Search ${songs.size} songs", Modifier.hideUp().padding(horizontal = 12.dp, vertical = 4.dp)) { q = it }
+        Row(Modifier.hideUp().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { for (b in By.entries) FilterChip(by == b, { by = b }, { Text(b.label) }) }
         if (by == By.SONGS) {
             val shown = remember(songs, q) { songs.filter { matches(q, it.title, it.artist, it.album) } }
             PlayButtons(shown)
@@ -150,7 +150,7 @@ fun MusicScreen() {
 
 @Composable
 private fun PlayButtons(list: List<Song>) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.hideUp().fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilledTonalButton({ Tv.music(list, 0, false) }, Modifier.weight(1f), enabled = list.isNotEmpty()) { Icon(Icons.Rounded.PlayArrow, null); Spacer(Modifier.width(6.dp)); Text("Play on TV") }
         OutlinedButton({ Tv.music(list, 0, true) }, Modifier.weight(1f), enabled = list.isNotEmpty()) { Icon(Icons.Rounded.Shuffle, null); Spacer(Modifier.width(6.dp)); Text("Shuffle") }
     }

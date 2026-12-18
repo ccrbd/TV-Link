@@ -86,7 +86,7 @@ fun QueueScreen(toVideos: () -> Unit) {
     }
 
     Column {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.hideUp().padding(start = 16.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             SearchField(q, "Search the queue", Modifier.weight(1f)) { q = it }
             TextButton({ sure = true }) { Text("Clear") }
         }

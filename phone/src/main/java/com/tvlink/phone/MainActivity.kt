@@ -7,6 +7,14 @@ import androidx.compose.material3.SnackbarDuration
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.OutlinedButton
@@ -262,6 +270,9 @@ private fun Main(askVideos: () -> Unit) {
     LaunchedEffect(Unit) { LinkService.start(c) }
 
     val land = landscape()
+    val span = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
+    val bars = remember(span) { Bars(span) }
+    LaunchedEffect(tab, land) { bars.show() } // a new place starts with everything in sight
     val left = (queue.items.size - queue.index - 1).coerceAtLeast(0)
     // The six places: along the bottom upright, down the left side when the phone is on its side.
     val places = listOf(
@@ -277,10 +288,12 @@ private fun Main(askVideos: () -> Unit) {
     }
     Box(Modifier.weight(1f).fillMaxHeight()) {
         Scaffold(
-            topBar = {
+            topBar = { androidx.compose.runtime.CompositionLocalProvider(LocalBars provides bars) {
                 val status = if (link == Link.ON) "Connected to $name" else "Looking for $name… tap to try now"
                 val statusColor = if (link == Link.ON) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                TopAppBar(expandedHeight = if (land) 48.dp else androidx.compose.material3.TopAppBarDefaults.TopAppBarExpandedHeight, title = {
+                // The status bar keeps its strip; only the bar under it slides away.
+                Column(Modifier.background(MaterialTheme.colorScheme.surface).windowInsetsPadding(androidx.compose.material3.TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Top))) {
+                TopAppBar(modifier = Modifier.hideUp(), windowInsets = androidx.compose.material3.TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal), expandedHeight = if (land) 48.dp else androidx.compose.material3.TopAppBarDefaults.TopAppBarExpandedHeight, title = {
                     if (land) Row(if (link == Link.ON) Modifier else Modifier.clickable { Tv.retry() }, verticalAlignment = Alignment.CenterVertically) {
                         Text(places[tab].first, style = MaterialTheme.typography.titleMedium)
                         Text("  ·  $status", style = MaterialTheme.typography.bodySmall, color = statusColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -304,22 +317,29 @@ private fun Main(askVideos: () -> Unit) {
                         }
                     }
                 })
-            },
-            bottomBar = {
+                }
+            } },
+            bottomBar = { androidx.compose.runtime.CompositionLocalProvider(LocalBars provides bars) {
                 Column {
                     if (cast.on || cast.starting) CastBar(cast)
                     if (show.on) { if (show.music) MusicBar(show) else ShowBar(show) }
                     if (player.on) MiniPlayer(player) { big = true }
-                    if (!land) NavigationBar {
-                        places.forEach { p -> NavigationBarItem(tab == p.third, { tab = p.third }, { placeIcon(p) }, label = { Text(p.first) }) }
+                    // What is playing stays; the tabs slide away, and the gesture strip keeps its place under them.
+                    Column(if (land) Modifier else Modifier.background(androidx.compose.material3.NavigationBarDefaults.containerColor)) {
+                        if (!land) NavigationBar(Modifier.hideDown(), windowInsets = WindowInsets(0, 0, 0, 0)) {
+                            places.forEach { p -> NavigationBarItem(tab == p.third, { tab = p.third }, { placeIcon(p) }, label = { Text(p.first) }) }
+                        }
+                        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                     }
                 }
-            },
+            } },
             snackbarHost = { SnackbarHost(snack) },
         ) { pad ->
-            Box(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize()) {
+            Box(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize().nestedScroll(bars.scroll)) {
                 BackHandler(tab != 0 && !big) { tab = 0 }
-                when (tab) { 0 -> RemoteScreen(); 1 -> VideosScreen(askVideos); 2 -> OnlineScreen(); 3 -> PhotosScreen(); 4 -> MusicScreen(); else -> QueueScreen { tab = 1 } }
+                androidx.compose.runtime.CompositionLocalProvider(LocalBars provides bars) {
+                    when (tab) { 0 -> RemoteScreen(); 1 -> VideosScreen(askVideos); 2 -> OnlineScreen(); 3 -> PhotosScreen(); 4 -> MusicScreen(); else -> QueueScreen { tab = 1 } }
+                }
             }
         }
     }

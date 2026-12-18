@@ -149,7 +149,7 @@ fun PhotosScreen() {
         }
     } else {
         Column {
-            Surface(color = if (chosen.isEmpty()) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer) {
+            Surface(Modifier.hideUp(chosen.isEmpty()), color = if (chosen.isEmpty()) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer) {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (chosen.isEmpty()) {
                         IconButton({ albumId = null }) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Albums") }

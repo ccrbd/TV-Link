@@ -65,7 +65,7 @@ import java.util.concurrent.TimeUnit
 fun OnlineScreen() {
     var part by rememberSaveable { mutableIntStateOf(0) }
     Column {
-        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.hideUp().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(part == 0, { part = 0 }, { Text("Files") }, leadingIcon = { Icon(Icons.Rounded.Dns, null, Modifier.size(18.dp)) })
             FilterChip(part == 1, { part = 1 }, { Text("Live TV") }, leadingIcon = { Icon(Icons.Rounded.LiveTv, null, Modifier.size(18.dp)) })
         }
@@ -229,7 +229,7 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: 
     fun act(o: JSONObject) { scope.launch { change(o).join(); tick++ } } // the list again once the TV has it
     val d = data
     Column {
-        Row(Modifier.padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.hideUp().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(up) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
             Text(d?.optString("title") ?: Uri.decode(url.trimEnd('/').substringAfterLast('/')), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (d != null) {
@@ -266,7 +266,7 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: 
             })
         }
         val videos = shown.filter { !it.optBoolean("dir") }
-        if (all.size > 12) SearchField(q, "Search ${all.size} here", Modifier.padding(horizontal = 16.dp)) { q = it }
+        if (all.size > 12) SearchField(q, "Search ${all.size} here", Modifier.hideUp().padding(horizontal = 16.dp)) { q = it }
         val list = rememberLazyListState()
         Box(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -422,7 +422,7 @@ private fun LivePane() {
         }
     }
     Column {
-        if (!land) head()
+        if (!land) Box(Modifier.hideUp()) { head() }
         val shown = remember(all, group, q) { all.orEmpty().filter { (group.isEmpty() || it.optString("group") == group) && matches(q, it.optString("name"), it.optString("group")) } }
         val st = rememberLazyListState()
         Box(Modifier.fillMaxSize()) {
