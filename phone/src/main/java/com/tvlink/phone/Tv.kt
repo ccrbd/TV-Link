@@ -79,6 +79,8 @@ object Tv {
     private val base = OkHttpClient.Builder().connectTimeout(4, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).pingInterval(4, TimeUnit.SECONDS).build()
     @Volatile private var wifi: Network? = null
     private var ws: WebSocket? = null
+    /** The second connection, only for the TV's requests for this phone's files. See [openData]. */
+    private var data: WebSocket? = null
     private var loop: Job? = null
     private var server: FileServer? = null
     private val hurry = Channel<Unit>(Channel.CONFLATED)
@@ -233,7 +235,7 @@ object Tv {
         val req = Request.Builder().url("ws://$host:$port/").build()
         val s = client(route).newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(w: WebSocket, r: Response) {
-                w.send(JSONObject().put("t", "auth").put("token", prefs.getString("token", "")).put("port", server?.listeningPort ?: 0).put("key", key).put("files", true).toString())
+                w.send(JSONObject().put("t", "auth").put("token", prefs.getString("token", "")).put("port", server?.listeningPort ?: 0).put("key", key).toString())
             }
             override fun onMessage(w: WebSocket, text: String) { val m = runCatching { JSONObject(text) }.getOrNull() ?: return; scope.launch { if (ws === w) { now = host to port; nowRoute = route; got(m) } } }
             override fun onClosing(w: WebSocket, code: Int, reason: String) { w.close(1000, null); end.complete(code) }
@@ -241,7 +243,7 @@ object Tv {
             override fun onFailure(w: WebSocket, t: Throwable, r: Response?) { end.complete(0) }
         })
         ws = s
-        try { return end.await() } finally { if (ws === s) ws = null; s.cancel() }
+        try { return end.await() } finally { if (ws === s) ws = null; s.cancel(); data?.cancel(); data = null }
     }
 
     /** A second connection, only for screen sharing. Null when no TV is known. */
@@ -258,7 +260,7 @@ object Tv {
         return ws
     }
 
-    fun stop() { loop?.cancel(); loop = null; ws?.cancel(); ws = null; link.value = Link.OFF; player.value = Player(); show.value = ShowState(); server?.stop(); server = null }
+    fun stop() { loop?.cancel(); loop = null; ws?.cancel(); ws = null; data?.cancel(); data = null; link.value = Link.OFF; player.value = Player(); show.value = ShowState(); server?.stop(); server = null }
 
     private val local by lazy { OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build() }
     private val FILE_PATH = Regex("/[a-z]/[A-Za-z0-9._-]{1,100}")
@@ -278,15 +280,41 @@ object Tv {
      * bytes [o, o+n) of a file over this connection. Answer: request number (4 bytes), 0 = here they are (1 byte),
      * the file's size (8 bytes), the bytes; or a 1 in place of the 0 when it cannot be read.
      */
-    private fun serveRead(m: JSONObject) {
-        val w = ws ?: return
+    /**
+     * A second connection for files the TV cannot fetch from this phone itself (over some VPNs only the phone can
+     * open connections). Pieces of a video can take seconds to go out over mobile data; on their own connection
+     * they never hold up commands, and nothing takes the connection for a dead one while it is busy.
+     */
+    private fun openData() {
+        if (data != null) return
+        val (host, port) = now ?: return
+        val req = Request.Builder().url("ws://$host:$port/").build()
+        data = client(nowRoute).newBuilder().pingInterval(0, TimeUnit.SECONDS).build().newWebSocket(req, object : WebSocketListener() {
+            override fun onOpen(w: WebSocket, r: Response) {
+                w.send(JSONObject().put("t", "auth").put("token", prefs.getString("token", "")).put("data", true).put("files", true).toString())
+            }
+            override fun onMessage(w: WebSocket, text: String) {
+                val m = runCatching { JSONObject(text) }.getOrNull() ?: return
+                when (m.optString("t")) {
+                    "read" -> serveRead(m, w)
+                    "cancel" -> m.optJSONArray("r")?.let { a -> for (i in 0 until a.length()) cancelled.add(a.optInt(i)); if (cancelled.size > 500) cancelled.clear() }
+                }
+            }
+            override fun onClosing(w: WebSocket, code: Int, reason: String) { w.close(1000, null); ended(w) }
+            override fun onClosed(w: WebSocket, code: Int, reason: String) = ended(w)
+            override fun onFailure(w: WebSocket, t: Throwable, r: Response?) = ended(w)
+            private fun ended(w: WebSocket) { scope.launch { if (data === w) { data = null; delay(2000); if (link.value == Link.ON && ws != null) openData() } } }
+        })
+    }
+
+    private fun serveRead(m: JSONObject, w: WebSocket) {
         val r = m.optInt("r"); val path = m.optString("f"); val o = m.optLong("o"); val n = m.optInt("n")
         val port = server?.listeningPort ?: 0
         scope.launch(reads) {
             if (cancelled.remove(r)) return@launch
             val got: Pair<Long, ByteArray>? = runCatching {
                 require(port > 0 && o >= 0 && n in 1..(1 shl 20) && FILE_PATH.matches(path))
-                val req = Request.Builder().url("http://127.0.0.1:$port$path?k=$key").header("Range", "bytes=$o-${o + n - 1}").build()
+                val req = Request.Builder().url("http://127.0.0.1:$port$path?k=$key" + if (path.startsWith("/p/")) "&s=1" else "").header("Range", "bytes=$o-${o + n - 1}").build()
                 local.newCall(req).execute().use { res ->
                     val body = res.body ?: error("no body")
                     when (res.code) {
@@ -314,7 +342,7 @@ object Tv {
         when (m.optString("t")) {
             "state" -> {
                 if (link.value != Link.ON) {
-                    link.value = Link.ON; discover(false)
+                    link.value = Link.ON; discover(false); openData()
                     // A crash since the last connection goes to the TV's log, where it can be read.
                     val f = java.io.File(app.filesDir, "crash.txt")
                     if (f.exists()) { val t = runCatching { f.readText() }.getOrDefault(""); f.delete(); if (t.isNotEmpty()) ws?.send(JSONObject().put("t", "log").put("text", t.take(6000)).toString()) }
@@ -331,8 +359,6 @@ object Tv {
                     tracks("audio"), p.optJSONObject("audio")?.optInt("now", -1) ?: -1, tracks("subs"), p.optJSONObject("subs")?.optInt("now", -1) ?: -1, p.optLong("delay"))
             }
             "queue" -> queue.value = Queue(m.getJSONArray("items").objects().map { QItem(it.getString("id"), it.getString("key"), it.getString("title"), it.optLong("ms"), it.optString("dev"), it.optString("from")) }, m.optString("cur"))
-            "read" -> serveRead(m)
-            "cancel" -> m.optJSONArray("r")?.let { a -> for (i in 0 until a.length()) cancelled.add(a.optInt(i)); if (cancelled.size > 500) cancelled.clear() }
             "positions" -> { val o = m.getJSONObject("map"); places.value = o.keys().asSequence().associateWith { place(o.getJSONArray(it)) } }
             "position" -> places.update { it + (m.getString("key") to place(m.getJSONArray("v"))) }
             "res" -> m.optString("msg").takeIf { it.isNotEmpty() }?.let { messages.tryEmit(it) }

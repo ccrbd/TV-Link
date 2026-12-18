@@ -136,7 +136,7 @@ object Media {
      * A photo made ready for the TV: turned the way it was taken and no bigger than 1920x1080, as a JPEG.
      * The TV has little memory; a 12-megapixel photo would not fit in it twice.
      */
-    fun forTv(c: Context, uri: Uri, w: Int = 1920, h: Int = 1080): ByteArray? = runCatching {
+    fun forTv(c: Context, uri: Uri, w: Int = 1920, h: Int = 1080, quality: Int = 88): ByteArray? = runCatching {
         val bm = if (Build.VERSION.SDK_INT >= 28) {
             // Turns the photo as its camera noted, by itself.
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, uri)) { d, info, _ ->
@@ -156,6 +156,6 @@ object Media {
             val k = minOf(1.0, minOf(w.toDouble() / b.width, h.toDouble() / b.height))
             if (k < 1) Bitmap.createScaledBitmap(b, (b.width * k).toInt(), (b.height * k).toInt(), true) else b
         }
-        ByteArrayOutputStream().also { bm.compress(Bitmap.CompressFormat.JPEG, 88, it); bm.recycle() }.toByteArray()
+        ByteArrayOutputStream().also { bm.compress(Bitmap.CompressFormat.JPEG, quality, it); bm.recycle() }.toByteArray()
     }.getOrNull()
 }

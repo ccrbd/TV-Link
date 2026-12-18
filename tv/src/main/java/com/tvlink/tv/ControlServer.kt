@@ -23,13 +23,15 @@ import java.util.concurrent.TimeUnit
 class ControlServer(private val c: Context) : NanoWSD(PORT) {
     companion object {
         private val sockets: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
+        /** Phones' second connections, only for sending files this TV cannot fetch from them. */
+        private val files: MutableSet<Socket> = ConcurrentHashMap.newKeySet()
         private val out = Executors.newSingleThreadExecutor()
         /**
          * Every few seconds the TV checks each connection itself. Browsers answer by themselves, even in a background
          * tab, where Chrome runs the page's own timers only once a minute and the connection would time out.
          */
         private val beats = Executors.newSingleThreadScheduledExecutor().apply {
-            scheduleWithFixedDelay({ if (sockets.isNotEmpty()) out.execute { sockets.forEach { it.beat() } } }, 5, 5, TimeUnit.SECONDS)
+            scheduleWithFixedDelay({ if (sockets.isNotEmpty() || files.isNotEmpty()) out.execute { sockets.forEach { it.beat() }; files.forEach { it.beat() } } }, 5, 5, TimeUnit.SECONDS)
         }
         val connected get() = sockets.map { it.name }.distinct().sorted()
 
@@ -346,6 +348,8 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
                 if (found == null) { close(WebSocketFrame.CloseCode.PolicyViolation, "not paired", false); return }
                 dev = found
                 if (o.optBoolean("cast")) { cast = true; return }
+                // A phone's file connection: its files go here, so they never hold up the commands on its main one.
+                if (o.optBoolean("data")) { files.add(this); Relay.attach(found.id, relay); Log.add("${found.name} sends its files through its connection"); Playback.sourceBack(found.id); Show.sourceBack(found.id); return }
                 val port = o.optInt("port"); val key = o.optString("key")
                 val phone = port in 1..65535 && KEY.matches(key)
                 if (phone) Devices.setSource(found.id, Devices.Source(ip, port, key))
@@ -379,9 +383,10 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
         override fun onClose(code: WebSocketFrame.CloseCode?, reason: String?, remote: Boolean) {
             dev?.let { Relay.detach(it.id, relay) }
             if (cast) { Log.add("screen connection closed: $code $reason remote=$remote"); Cast.ended(this) }
+            files.remove(this)
             if (sockets.remove(this)) Log.add("disconnected $name after ${(System.currentTimeMillis() - since) / 1000}s")
         }
-        override fun onException(e: IOException) { dev?.let { Relay.detach(it.id, relay) }; if (cast) { Log.add("screen connection broke: $e"); Cast.ended(this) }; if (sockets.remove(this)) Log.add("connection to $name broke: ${e.message}") }
+        override fun onException(e: IOException) { dev?.let { Relay.detach(it.id, relay) }; if (files.remove(this)) Log.add("file connection of $name broke: ${e.message}"); if (cast) { Log.add("screen connection broke: $e"); Cast.ended(this) }; if (sockets.remove(this)) Log.add("connection to $name broke: ${e.message}") }
     }
     private val KEY = Regex("[0-9a-f]{16,128}")
     private val PHOTO = Regex("/p/[0-9]{1,19}")

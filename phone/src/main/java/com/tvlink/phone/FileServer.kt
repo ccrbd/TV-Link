@@ -59,13 +59,23 @@ class FileServer(private val c: Context, port: Int, private val key: String) : N
         override fun close() { super.close(); fd.close() }
     }
 
+    /** The last small photos made, as the TV asks for each one in pieces. */
+    private val smallPhotos = object : LinkedHashMap<Long, ByteArray>(8, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<Long, ByteArray>?) = size > 4
+    }
+
     override fun serve(s: IHTTPSession): Response {
         val given = s.parameters["k"]?.firstOrNull().orEmpty()
         if (!MessageDigest.isEqual(given.toByteArray(), key.toByteArray())) return plain(Response.Status.FORBIDDEN)
         if (s.uri.startsWith("/p/")) {
             // A slideshow photo, made ready for the TV's screen.
             val id = s.uri.removePrefix("/p/").toLongOrNull() ?: return plain(Response.Status.NOT_FOUND)
-            val b = Media.forTv(c, ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id)) ?: return plain(Response.Status.NOT_FOUND)
+            // Through the phone's own connection (away from home, mobile data) photos go smaller: a few times fewer bytes.
+            val small = s.parameters["s"]?.firstOrNull() == "1"
+            val b = (if (small) synchronized(smallPhotos) { smallPhotos[id] } else null)
+                ?: Media.forTv(c, ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), if (small) 1280 else 1920, if (small) 720 else 1080, if (small) 72 else 88)
+                    ?.also { if (small) synchronized(smallPhotos) { smallPhotos[id] = it } }
+                ?: return plain(Response.Status.NOT_FOUND)
             return newFixedLengthResponse(Response.Status.OK, "image/jpeg", java.io.ByteArrayInputStream(b), b.size.toLong())
         }
         if (s.uri.startsWith("/c/")) {
