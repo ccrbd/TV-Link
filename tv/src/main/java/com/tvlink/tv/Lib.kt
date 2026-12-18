@@ -35,7 +35,7 @@ object Lib {
     private val builtinAdded = HashSet<String>() // lists that come with the app and were added once (a removed one stays removed)
     private var builtinVer = 0
     /** Raise when the lists in assets/lists change, so TVs get the new channels with the update. */
-    private const val BUILTIN = 1
+    private const val BUILTIN = 2
     private var app: Context? = null
     private var file: File? = null
     private var chDir: File? = null

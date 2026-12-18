@@ -15,6 +15,7 @@ import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -32,6 +33,7 @@ class WebActivity : Activity() {
     private var fullDone: WebChromeClient.CustomViewCallback? = null
     /** Showing a live TV channel's web page: its video fills the screen, up and down change channel. */
     private var channel = false
+    @Volatile private var agent = ""
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(b: Bundle?) {
@@ -49,11 +51,14 @@ class WebActivity : Activity() {
             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             // Sites treat "wv" (an app's web view) as a lesser browser; this is a browser.
             userAgentString = userAgentString.replace("; wv", "")
+            agent = userAgentString
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.addJavascriptInterface(Bridge(), "TVLink")
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(v: WebView, url: String?) { v.evaluateJavascript(CATCH, null); if (channel) v.evaluateJavascript(FILL, null) }
+            override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
+                if (passFix(r)) runCatching { pass(r) }.onFailure { tell("browser: stream pass not fixed: $it") }.getOrNull() else null
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                 val u = r.url
                 if (isVideo(u)) { play(u); return true }
@@ -103,6 +108,35 @@ class WebActivity : Activity() {
             if (d != 0) { if (e.repeatCount == 0) sendBroadcast(Intent(this, WebReceiver::class.java).putExtra("zap", d)); return true }
         }
         return super.dispatchKeyEvent(e)
+    }
+
+    /**
+     * BTV's site hands out its stream pass as cookies marked "SameSite=None", which this TV's web engine (Chrome 66)
+     * refuses, so its player never starts. For that one request the TV fetches the pass itself and keeps the cookies
+     * without that mark: the same pass the site gives every visitor, kept the way newer browsers keep it.
+     */
+    private fun passFix(r: WebResourceRequest) = r.method == "GET" && r.url.host.orEmpty().endsWith("btvlive.gov.bd") && r.url.path.orEmpty().endsWith("/api/cfToken")
+
+    private fun pass(r: WebResourceRequest): WebResourceResponse {
+        val url = r.url.toString(); val jar = CookieManager.getInstance()
+        val con = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 10_000; readTimeout = 15_000
+            r.requestHeaders.forEach { (k, v) -> if (!k.equals("Cookie", true)) setRequestProperty(k, v) }
+            setRequestProperty("User-Agent", agent)
+            jar.getCookie(url)?.let { setRequestProperty("Cookie", it) }
+        }
+        try {
+            val code = con.responseCode
+            val none = Regex(";\\s*SameSite=None", RegexOption.IGNORE_CASE)
+            con.headerFields.filterKeys { it != null && it.equals("Set-Cookie", true) }.values.flatten().forEach { jar.setCookie(url, it.replace(none, "")) }
+            jar.flush()
+            val body = (if (code < 400) con.inputStream else con.errorStream)?.use { it.readBytes() } ?: ByteArray(0)
+            val type = con.contentType.orEmpty()
+            val headers = con.headerFields.filterKeys { it != null && !it.equals("Set-Cookie", true) && !it.equals("Content-Length", true) && !it.equals("Content-Encoding", true) && !it.equals("Transfer-Encoding", true) }
+                .mapValues { it.value.joinToString(", ") }
+            return WebResourceResponse(type.substringBefore(';').trim().ifEmpty { "application/json" }, Regex("charset=([\\w-]+)").find(type)?.groupValues?.get(1) ?: "utf-8",
+                code, con.responseMessage?.ifEmpty { null } ?: "OK", headers, java.io.ByteArrayInputStream(body))
+        } finally { con.disconnect() }
     }
 
     /** A link straight to a video file: TV Link's player plays it, better than a web page can. */
