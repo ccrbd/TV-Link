@@ -129,8 +129,13 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
         val size0 = if (m != null && a.isEmpty()) Relay.first(dev, path, 0, 1, true)?.total ?: -1 else -1
         val from = when { m == null -> 0L; a.isEmpty() -> maxOf(0, size0 - (b.toLongOrNull() ?: 0)); else -> a.toLong() }
         val want = b.takeIf { a.isNotEmpty() }?.toLongOrNull()?.let { it - from + 1 } ?: Long.MAX_VALUE
+        val t0 = System.currentTimeMillis()
         val first = Relay.first(dev, path, from, want, true)
-            ?: return json(if (Relay.online(dev)) NanoHTTPD.Response.Status.NOT_FOUND else NanoHTTPD.Response.Status.SERVICE_UNAVAILABLE, JSONObject())
+        val who = Devices.name(dev)
+        if (first == null) Log.add("$who did not send $path from byte $from: " +
+            if (!Relay.online(dev)) "it went away" else if (System.currentTimeMillis() - t0 > 20_000) "no answer in 25 s" else "it could not read it")
+        else if (from == 0L) Log.add("getting $path from $who through its connection: first ${first.bytes.size / 1024} KB in ${System.currentTimeMillis() - t0} ms")
+        first ?: return json(if (Relay.online(dev)) NanoHTTPD.Response.Status.NOT_FOUND else NanoHTTPD.Response.Status.SERVICE_UNAVAILABLE, JSONObject())
         val size = first.total
         if (size <= 0 || from >= size) return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.RANGE_NOT_SATISFIABLE, "text/plain", "").apply { addHeader("Content-Range", "bytes */$size") }
         val to = minOf(size - 1, if (want == Long.MAX_VALUE) size - 1 else from + want - 1)

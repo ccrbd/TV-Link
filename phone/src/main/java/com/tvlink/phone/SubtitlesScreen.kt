@@ -233,9 +233,14 @@ private fun SearchPage(p: Player, done: () -> Unit) {
         }
         items(results.orEmpty().distinctBy { it.fileId }, key = { it.fileId }) { f ->
             ListItem(
-                headlineContent = { Text(f.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                headlineContent = { Text(f.title.ifEmpty { f.name }, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 overlineContent = { Text(listOfNotNull(langName(f.lang), "${f.downloads} downloads", "hearing impaired".takeIf { f.hearing }, "machine translated".takeIf { f.machine }).joinToString(" · ")) },
-                supportingContent = if (f.exact) ({ Text("Made for this exact file", color = MaterialTheme.colorScheme.primary) }) else null,
+                supportingContent = {
+                    Column {
+                        if (f.title.isNotEmpty() && f.name != f.title) Text(f.name, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (f.exact) Text("Made for this exact file", color = MaterialTheme.colorScheme.primary)
+                    }
+                },
                 trailingContent = { if (getting == f.fileId) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp) },
                 modifier = Modifier.clickable(enabled = getting < 0) {
                     getting = f.fileId

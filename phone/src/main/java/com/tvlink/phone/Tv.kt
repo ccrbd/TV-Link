@@ -262,6 +262,16 @@ object Tv {
 
     private val local by lazy { OkHttpClient.Builder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).build() }
     private val FILE_PATH = Regex("/[a-z]/[A-Za-z0-9._-]{1,100}")
+    /** Pieces are read and sent two at a time, in the order asked, so the one needed first goes first. */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val reads = Dispatchers.IO.limitedParallelism(2)
+    private val cancelled = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Int, Boolean>())
+    private val told = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
+    /** Tells the TV's log about a file this phone could not send, once per file. */
+    private fun tellTv(path: String, why: String) {
+        if (told.add(path)) ws?.send(JSONObject().put("t", "log").put("text", "could not send $path: $why").toString())
+    }
 
     /**
      * The TV could not open a connection to this phone (some VPNs only let the phone open them), so it asks for
@@ -272,7 +282,8 @@ object Tv {
         val w = ws ?: return
         val r = m.optInt("r"); val path = m.optString("f"); val o = m.optLong("o"); val n = m.optInt("n")
         val port = server?.listeningPort ?: 0
-        scope.launch(Dispatchers.IO) {
+        scope.launch(reads) {
+            if (cancelled.remove(r)) return@launch
             val got: Pair<Long, ByteArray>? = runCatching {
                 require(port > 0 && o >= 0 && n in 1..(1 shl 20) && FILE_PATH.matches(path))
                 val req = Request.Builder().url("http://127.0.0.1:$port$path?k=$key").header("Range", "bytes=$o-${o + n - 1}").build()
@@ -289,7 +300,8 @@ object Tv {
                         else -> error("answered ${res.code}")
                     }
                 }
-            }.getOrNull()
+            }.onFailure { tellTv(path, it.toString().take(200)) }.getOrNull()
+            if (cancelled.remove(r)) return@launch
             val out = ByteArray(if (got == null) 5 else 13 + got.second.size)
             out[0] = (r ushr 24).toByte(); out[1] = (r ushr 16).toByte(); out[2] = (r ushr 8).toByte(); out[3] = r.toByte()
             if (got == null) out[4] = 1
@@ -320,6 +332,7 @@ object Tv {
             }
             "queue" -> queue.value = Queue(m.getJSONArray("items").objects().map { QItem(it.getString("id"), it.getString("key"), it.getString("title"), it.optLong("ms"), it.optString("dev"), it.optString("from")) }, m.optString("cur"))
             "read" -> serveRead(m)
+            "cancel" -> m.optJSONArray("r")?.let { a -> for (i in 0 until a.length()) cancelled.add(a.optInt(i)); if (cancelled.size > 500) cancelled.clear() }
             "positions" -> { val o = m.getJSONObject("map"); places.value = o.keys().asSequence().associateWith { place(o.getJSONArray(it)) } }
             "position" -> places.update { it + (m.getString("key") to place(m.getJSONArray("v"))) }
             "res" -> m.optString("msg").takeIf { it.isNotEmpty() }?.let { messages.tryEmit(it) }

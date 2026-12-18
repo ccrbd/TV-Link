@@ -67,6 +67,7 @@ object Devices {
 
     fun find(token: String?): Device? = token?.let { byHash[hash(it)] }
     fun names() = byHash.values.map { it.name }.sorted()
+    fun name(id: String) = byHash.values.firstOrNull { it.id == id }?.name ?: "a phone"
 
     @Synchronized fun forgetAll() {
         byHash.clear(); sources.clear(); code = newCode()

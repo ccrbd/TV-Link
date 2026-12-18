@@ -115,6 +115,8 @@ object OpenSubs {
     }
     private fun base() = prefs.getString("base", null) ?: API
 
+    private fun words(s: String) = s.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length > 1 }.toSet()
+
     suspend fun search(g: Guess, hash: String?, langs: List<String>): List<Found> = withContext(Dispatchers.IO) {
         fun one(byHash: Boolean): List<Found> {
             // The service wants its parameters in order and in lower case.
@@ -130,13 +132,21 @@ object OpenSubs {
                 val f = a.optJSONArray("files")?.optJSONObject(0) ?: return@mapNotNull null
                 val fd = a.optJSONObject("feature_details")
                 Found(f.optLong("file_id"), a.optString("release").ifEmpty { f.optString("file_name") }, a.optString("language"), a.optInt("download_count"),
-                    byHash || a.optBoolean("moviehash_match"), a.optBoolean("hearing_impaired"),
+                    // Only the service's own word makes a file "exact": for a file it does not know, a search by
+                    // fingerprint answers with any popular subtitles.
+                    a.optBoolean("moviehash_match"), a.optBoolean("hearing_impaired"),
                     a.optBoolean("ai_translated") || a.optBoolean("machine_translated"),
-                    fd?.optString("movie_name").orEmpty().ifEmpty { fd?.optString("title").orEmpty() })
+                    fd?.optString("title").orEmpty().ifEmpty { fd?.optString("movie_name").orEmpty() }.let { t ->
+                        val y = fd?.optInt("year") ?: 0; if (t.isNotEmpty() && y > 1900 && "$y" !in t) "$t ($y)" else t })
             }.filter { it.fileId > 0 }
         }
-        val exact = if (hash != null) runCatching { one(true) }.getOrDefault(emptyList()) else emptyList()
-        val byName = if (g.query.isNotBlank()) one(false) else emptyList()
+        val exact = if (hash != null) runCatching { one(true) }.getOrDefault(emptyList()).filter { it.exact } else emptyList()
+        // Results for other films (the service also finds partly matching names) only when nothing better is found.
+        val want = words(g.query)
+        val byName = (if (g.query.isNotBlank()) one(false) else emptyList()).let { l ->
+            val same = l.filter { f -> words(f.title + " " + f.name).containsAll(want) }
+            same.ifEmpty { l }
+        }
         (exact + byName).distinctBy { it.fileId }
             .sortedWith(compareByDescending<Found> { it.exact }.thenBy { langs.indexOf(it.lang).let { i -> if (i < 0) 99 else i } }.thenBy { it.machine }.thenByDescending { it.downloads })
     }

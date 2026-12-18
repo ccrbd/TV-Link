@@ -27,9 +27,20 @@ object Relay {
     val key: String = ByteArray(16).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
     private const val PIECE = 512 * 1024
     private const val AHEAD = 4 // pieces asked for before they are needed: keeps far-away computers fast
+    // A phone away from home may send slowly (a VPN over mobile data): smaller pieces, fewer asked ahead,
+    // so a jump in the video is not stuck behind pieces nobody needs any more.
+    private const val PHONE_PIECE = 256 * 1024
+    private const val PHONE_AHEAD = 3
     private val pages = ConcurrentHashMap<String, (String) -> Unit>()
     private val waiting = ConcurrentHashMap<Int, CompletableFuture<Piece?>>()
     private val sized = ConcurrentHashMap.newKeySet<Int>()
+    private val ids = ConcurrentHashMap<CompletableFuture<Piece?>, Int>()
+
+    /** Tells a sender to skip pieces asked for but no longer wanted (the player jumped or stopped). */
+    private fun cancel(dev: String, asked: Collection<CompletableFuture<Piece?>>) {
+        val r = asked.mapNotNull { ids[it] }
+        if (r.isNotEmpty()) pages[dev]?.invoke(JSONObject().put("t", "cancel").put("r", org.json.JSONArray(r)).toString())
+    }
 
     /** Some bytes of a file, and the file's whole size when the sender told it (-1 if not). */
     class Piece(val bytes: ByteArray, val total: Long)
@@ -51,9 +62,10 @@ object Relay {
         val f = CompletableFuture<Piece?>()
         val push = pages[dev] ?: return f.also { it.complete(null) }
         val r = seq.getAndIncrement()
+        ids[f] = r
         waiting[r] = f
         if (phone) sized.add(r)
-        f.whenComplete { _, _ -> waiting.remove(r); sized.remove(r) }
+        f.whenComplete { _, _ -> waiting.remove(r); sized.remove(r); ids.remove(f) }
         push(JSONObject().put("t", "read").put("r", r).put("f", file).put("o", at).put("n", n).apply { if (phone) put("x", 1) }.toString())
         return f
     }
@@ -80,8 +92,8 @@ object Relay {
         private var closed = false
 
         private fun fill() {
-            while (asked.size < AHEAD && next <= to) {
-                val n = minOf(PIECE.toLong(), to - next + 1).toInt()
+            while (asked.size < (if (phone) PHONE_AHEAD else AHEAD) && next <= to) {
+                val n = minOf((if (phone) PHONE_PIECE else PIECE).toLong(), to - next + 1).toInt()
                 asked.add(ask(dev, file, next, n, phone)); next += n
             }
         }
@@ -108,12 +120,12 @@ object Relay {
             return n
         }
         override fun available() = cur?.let { it.size - pos } ?: 0
-        override fun close() { closed = true; asked.forEach { it.complete(null) }; asked.clear(); cur = null }
+        override fun close() { closed = true; if (phone) cancel(dev, asked); asked.forEach { it.complete(null) }; asked.clear(); cur = null }
     }
 
     /** The first piece, asked for before answering the player, so a page without the file gets a clear "not found". */
     fun first(dev: String, file: String, at: Long, len: Long, phone: Boolean = false): Piece? =
-        try { ask(dev, file, at, minOf(PIECE.toLong(), len).toInt(), phone).get(25, TimeUnit.SECONDS) } catch (e: Exception) { null }
+        try { ask(dev, file, at, minOf((if (phone) PHONE_PIECE else PIECE).toLong(), len).toInt(), phone).get(25, TimeUnit.SECONDS) } catch (e: Exception) { null }
 
     /** The file's size, which is part of its name: "<id>-<size>". */
     fun size(file: String) = file.substringAfterLast('-').toLongOrNull() ?: 0
