@@ -27,13 +27,14 @@ fun byteRange(header: String?, size: Long): LongRange? {
 /** Gives the TV the videos, photos and songs it plays from this phone, and nothing to anyone without the key. */
 class FileServer(private val c: Context, port: Int, private val key: String) : NanoHTTPD(port) {
     companion object {
-        /** Videos opened from another app's share menu. They can be played while this app runs. */
+        /** Videos, photos and songs opened from another app's share menu. They can be played while this app runs. */
         private val shared = ConcurrentHashMap<String, Uri>()
-        fun share(uri: Uri): String {
-            if (uri.authority == MediaStore.AUTHORITY) runCatching { return "/v/${ContentUris.parseId(uri)}" }
+        /** The address the TV asks for: [kind] 'v' for a video, 'p' for a photo, 'a' for a song. */
+        fun share(uri: Uri, kind: Char = 'v'): String {
+            if (uri.authority == MediaStore.AUTHORITY) runCatching { return "/$kind/${ContentUris.parseId(uri)}" }
             val id = "s" + MessageDigest.getInstance("SHA-256").digest(uri.toString().toByteArray()).take(8).joinToString("") { "%02x".format(it) }
             shared[id] = uri
-            return "/v/$id"
+            return "/$kind/$id"
         }
         /** Subtitle files the TV may fetch. The kind stays in the address, which the video engine needs. */
         private val subs = ConcurrentHashMap<String, Uri>()
@@ -60,8 +61,8 @@ class FileServer(private val c: Context, port: Int, private val key: String) : N
     }
 
     /** The last small photos made, as the TV asks for each one in pieces. */
-    private val smallPhotos = object : LinkedHashMap<Long, ByteArray>(8, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<Long, ByteArray>?) = size > 4
+    private val smallPhotos = object : LinkedHashMap<String, ByteArray>(8, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, ByteArray>?) = size > 4
     }
 
     override fun serve(s: IHTTPSession): Response {
@@ -69,11 +70,12 @@ class FileServer(private val c: Context, port: Int, private val key: String) : N
         if (!MessageDigest.isEqual(given.toByteArray(), key.toByteArray())) return plain(Response.Status.FORBIDDEN)
         if (s.uri.startsWith("/p/")) {
             // A slideshow photo, made ready for the TV's screen.
-            val id = s.uri.removePrefix("/p/").toLongOrNull() ?: return plain(Response.Status.NOT_FOUND)
+            val id = s.uri.removePrefix("/p/")
+            val photo = shared[id] ?: id.toLongOrNull()?.let { ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, it) } ?: return plain(Response.Status.NOT_FOUND)
             // Through the phone's own connection (away from home, mobile data) photos go smaller: a few times fewer bytes.
             val small = s.parameters["s"]?.firstOrNull() == "1"
             val b = (if (small) synchronized(smallPhotos) { smallPhotos[id] } else null)
-                ?: Media.forTv(c, ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id), if (small) 1280 else 1920, if (small) 720 else 1080, if (small) 72 else 88)
+                ?: Media.forTv(c, photo, if (small) 1280 else 1920, if (small) 720 else 1080, if (small) 72 else 88)
                     ?.also { if (small) synchronized(smallPhotos) { smallPhotos[id] = it } }
                 ?: return plain(Response.Status.NOT_FOUND)
             return newFixedLengthResponse(Response.Status.OK, "image/jpeg", java.io.ByteArrayInputStream(b), b.size.toLong())
@@ -84,7 +86,7 @@ class FileServer(private val c: Context, port: Int, private val key: String) : N
             return newFixedLengthResponse(Response.Status.OK, "image/jpeg", java.io.ByteArrayInputStream(b), b.size.toLong())
         }
         val uri = if (s.uri.startsWith("/s/")) subs[s.uri.removePrefix("/s/").substringBefore('.')] ?: return plain(Response.Status.NOT_FOUND)
-        else if (s.uri.startsWith("/a/")) s.uri.removePrefix("/a/").toLongOrNull()?.let { ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it) } ?: return plain(Response.Status.NOT_FOUND)
+        else if (s.uri.startsWith("/a/")) s.uri.removePrefix("/a/").let { id -> shared[id] ?: id.toLongOrNull()?.let { ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it) } } ?: return plain(Response.Status.NOT_FOUND)
         else {
             val id = s.uri.removePrefix("/v/")
             shared[id] ?: id.toLongOrNull()?.let { ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it) } ?: return plain(Response.Status.NOT_FOUND)

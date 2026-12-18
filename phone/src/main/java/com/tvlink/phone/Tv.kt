@@ -400,7 +400,16 @@ object Tv {
         }
     }
     fun addLink(url: String, at: String) = addItems(listOf(JSONObject().put("url", url)), at)
-    fun addShared(path: String, title: String, at: String) = addItems(listOf(JSONObject().put("path", path).put("title", title)), at)
+    /** Videos from another app's share menu, with any subtitles that app gave. */
+    fun addShared(v: List<SharedVideo>, at: String) = addItems(v.map { x ->
+        JSONObject().put("title", x.title).apply { if (x.path.isNotEmpty()) put("path", x.path) else put("url", x.url) }.put("subs", JSONArray(x.subs))
+    }, at)
+    /** Photos (and songs) from another app's share menu as a slideshow; songs alone play as music. */
+    fun showShared(photos: List<String>, songs: List<Triple<String, String, String>>) {
+        val s = JSONArray(songs.take(3000).map { (p, t, a) -> JSONObject().put("p", p).put("title", t).put("artist", a) })
+        if (photos.isEmpty()) send("show", "photos" to JSONArray(), "songs" to s, "song" to 0)
+        else send("show", "photos" to JSONArray(photos.take(5000)), "songs" to s, "secs" to 6, "shuffle" to false, "first" to 0)
+    }
     private fun addItems(l: List<JSONObject>, at: String) {
         if (l.isEmpty()) return
         if (send("add", "at" to at, "items" to JSONArray(l)) && at != "now") messages.tryEmit((if (l.size == 1) "Added" else "${l.size} videos added") + if (at == "next") " to play next" else " to the queue")

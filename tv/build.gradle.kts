@@ -14,8 +14,8 @@ android {
         applicationId = "com.tvlink.tv"
         minSdk = 24
         targetSdk = 28 // the TV is Android 9 and the app is sideloaded
-        versionCode = 18
-        versionName = "1.6.2"
+        versionCode = 19
+        versionName = "1.7.0"
     }
     signingConfigs {
         create("own") {

@@ -102,7 +102,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 
 /** Something to play that is not from the list: a link, or a video another app shared. */
-class Offer(val title: String, val url: String = "", val path: String = "")
+/** One video from another app: a file on this phone ([path]) or a web address ([url]), with subtitles the app gave along. */
+class SharedVideo(val title: String, val url: String = "", val path: String = "", val subs: List<org.json.JSONObject> = emptyList())
+/** What another app gave: videos go to the queue; photos make a slideshow, with the songs behind them; songs alone play as music. */
+class Offer(val videos: List<SharedVideo> = emptyList(), val photos: List<String> = emptyList(), val songs: List<Triple<String, String, String>> = emptyList(), val skipped: Int = 0)
 
 class MainActivity : ComponentActivity() {
     companion object { val offer = MutableStateFlow<Offer?>(null); @Volatile var volumeShown = false }
@@ -130,14 +133,49 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); take(i) }
 
     private fun take(i: Intent?) {
-        val stream = @Suppress("DEPRECATION") i?.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-        val uri = if (i?.action == Intent.ACTION_VIEW) i.data else if (i?.action == Intent.ACTION_SEND) stream else return
-        offer.value = when {
-            uri?.scheme == "content" -> Offer(FileServer.nameOf(this, uri), path = FileServer.share(uri))
-            uri != null -> link(uri.toString())
-            else -> link(i?.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
-        } ?: run { Tv.messages.tryEmit("There is no video or link in that"); null }
+        i ?: return
+        @Suppress("DEPRECATION")
+        val uris: List<Uri> = when (i.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(i.data)
+            Intent.ACTION_SEND -> listOfNotNull(i.getParcelableExtra(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE -> i.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> return
+        }
+        val o = if (uris.isEmpty()) link(i.getStringExtra(Intent.EXTRA_TEXT).orEmpty())?.let { Offer(listOf(it)) } else offerOf(i, uris)
+        offer.value = o?.takeIf { it.videos.isNotEmpty() || it.photos.isNotEmpty() || it.songs.isNotEmpty() }
+            ?: run { Tv.messages.tryEmit("There is no video, photo, song or link in that"); null }
     }
+
+    private fun offerOf(i: Intent, uris: List<Uri>): Offer {
+        val videos = mutableListOf<SharedVideo>(); val photos = mutableListOf<String>(); val songs = mutableListOf<Triple<String, String, String>>()
+        var skipped = 0
+        for (u in uris.take(1000)) {
+            val web = u.scheme?.lowercase() in setOf("http", "https", "rtsp", "rtmp")
+            val type = (if (uris.size == 1) i.type else null) ?: (if (web) null else runCatching { contentResolver.getType(u) }.getOrNull()) ?: typeOf(u.lastPathSegment.orEmpty())
+            when {
+                type.startsWith("image/") -> if (web) skipped++ else photos += FileServer.share(u, 'p')
+                type.startsWith("audio/") -> if (web) skipped++ else songs += Triple(FileServer.share(u, 'a'), FileServer.nameOf(this, u), "")
+                web -> videos += SharedVideo(i.getStringExtra("title") ?: (u.lastPathSegment ?: u.toString()), url = u.toString(), subs = subsFrom(i))
+                else -> videos += SharedVideo(i.getStringExtra("title")?.takeIf { uris.size == 1 } ?: FileServer.nameOf(this, u), path = FileServer.share(u), subs = if (uris.size == 1) subsFrom(i) else emptyList())
+            }
+        }
+        return Offer(videos, photos, songs, skipped)
+    }
+
+    /** Subtitles a player app hands over with "play in another player" (the way MX Player and VLC do it). */
+    private fun subsFrom(i: Intent): List<org.json.JSONObject> = runCatching {
+        @Suppress("DEPRECATION") val given = i.getParcelableArrayExtra("subs")?.mapNotNull { it as? Uri }.orEmpty() + listOfNotNull(i.getStringExtra("subtitles_location")?.let { Uri.parse(it) })
+        val names = i.getStringArrayExtra("subs.name")
+        given.take(8).mapIndexedNotNull { k, u ->
+            val name = names?.getOrNull(k) ?: u.lastPathSegment?.substringAfterLast('/') ?: "Subtitles"
+            val kind = name.substringAfterLast('.', "srt").lowercase().takeIf { it.length in 2..4 } ?: "srt"
+            when (u.scheme?.lowercase()) {
+                "http", "https" -> org.json.JSONObject().put("url", u.toString()).put("name", name).put("ext", kind)
+                "content", "file" -> org.json.JSONObject().put("path", FileServer.shareSub(u, kind)).put("name", name).put("ext", kind)
+                else -> null
+            }
+        }
+    }.getOrDefault(emptyList())
 
     override fun onStart() { super.onStart(); LinkService.visible.value = true; Library.load(this); if (Tv.paired.value) LinkService.start(this) }
     override fun onStop() { LinkService.visible.value = false; super.onStop() }
@@ -152,7 +190,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-fun link(text: String): Offer? = Regex("(https?|rtsp|rtmp)://\\S+", RegexOption.IGNORE_CASE).find(text)?.value?.let { Offer(Uri.parse(it).lastPathSegment ?: it, url = it) }
+fun link(text: String): SharedVideo? = Regex("(https?|rtsp|rtmp)://\\S+", RegexOption.IGNORE_CASE).find(text)?.value?.let { SharedVideo(Uri.parse(it).lastPathSegment ?: it, url = it) }
+
+/** A file's type from its name, for apps that do not say. */
+private fun typeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
+    "jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp" -> "image/*"
+    "mp3", "m4a", "aac", "flac", "ogg", "opus", "wav", "wma", "amr" -> "audio/*"
+    else -> "video/*"
+}
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
@@ -307,10 +352,37 @@ private fun PasteDialog(close: () -> Unit) {
 
 @Composable
 private fun OfferDialog(o: Offer, close: () -> Unit) {
-    fun go(at: String) { if (o.path.isNotEmpty()) Tv.addShared(o.path, o.title, at) else Tv.addLink(o.url, at); close() }
     val link by Tv.link.collectAsState()
-    AlertDialog(close, title = { Text("Play on ${Tv.name.value}") }, text = { Column { Text(o.title, maxLines = 4, overflow = TextOverflow.Ellipsis); if (link != Link.ON) Text("Connecting to the TV…", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
-        confirmButton = { TextButton({ go("now") }, enabled = link == Link.ON) { Text("Play now") } }, dismissButton = { TextButton({ go("end") }, enabled = link == Link.ON) { Text("Add to queue") } })
+    val on = link == Link.ON
+    val v = o.videos; val p = o.photos; val s = o.songs
+    fun count(n: Int, one: String) = if (n == 1) "1 $one" else "$n ${one}s"
+    val what = when {
+        v.isNotEmpty() -> if (v.size == 1) v[0].title else count(v.size, "video")
+        p.isNotEmpty() -> count(p.size, "photo") + if (s.isNotEmpty()) " with " + count(s.size, "song") else ""
+        else -> if (s.size == 1) s[0].second else count(s.size, "song")
+    }
+    val left = o.skipped + if (v.isNotEmpty()) p.size + s.size else 0
+    AlertDialog(close, title = { Text(if (v.isEmpty() && p.isNotEmpty()) "Show on ${Tv.name.value}" else "Play on ${Tv.name.value}") }, text = {
+        Column {
+            Text(what, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            if (v.size in 2..5) Text(v.joinToString("\n") { "• " + it.title }, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, maxLines = 5, overflow = TextOverflow.Ellipsis)
+            if (v.size == 1 && v[0].subs.isNotEmpty()) Text("With subtitles from the app", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (left > 0) Text("${count(left, "item")} left out: share photos and songs apart from videos; web photos and songs cannot be shown.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (!on) Text("Connecting to the TV…", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }, confirmButton = {
+        Row {
+            TextButton(close) { Text("Cancel") }
+            when {
+                v.isNotEmpty() -> {
+                    TextButton({ Tv.addShared(v, "end"); close() }, enabled = on) { Text("Add to queue") }
+                    TextButton({ Tv.addShared(v, "now"); close() }, enabled = on) { Text("Play now") }
+                }
+                p.isNotEmpty() -> TextButton({ Tv.showShared(p, s); close() }, enabled = on) { Text("Show") }
+                else -> TextButton({ Tv.showShared(emptyList(), s); close() }, enabled = on) { Text("Play") }
+            }
+        }
+    })
 }
 
 @Composable

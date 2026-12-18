@@ -415,6 +415,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
         override fun onException(e: IOException) { dev?.let { Relay.detach(it.id, relay) }; if (files.remove(this)) Log.add("file connection of $name broke: ${e.message}"); if (cast) { Log.add("screen connection broke: $e"); Cast.ended(this) }; if (sockets.remove(this)) Log.add("connection to $name broke: ${e.message}") }
     }
     private val KEY = Regex("[0-9a-f]{16,128}")
-    private val PHOTO = Regex("/p/[0-9]{1,19}")
-    private val SONG = Regex("/a/[0-9]{1,19}")
+    // A phone's own photo or song, or one shared to the phone from another app (s and 16 hex digits).
+    private val PHOTO = Regex("/p/([0-9]{1,19}|s[0-9a-f]{16})")
+    private val SONG = Regex("/a/([0-9]{1,19}|s[0-9a-f]{16})")
 }
