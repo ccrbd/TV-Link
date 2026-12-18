@@ -1,6 +1,6 @@
 #EXTM3U
 # Built into TV Link. Direct streams: public links found and checked 2026-12-18 (iptv-org list, channels own servers).
-# Web channels (tvlink-web="1"): the channel own live page (YouTube, BTV), opened full screen in the TV browser.
+# Web channels (tvlink-web="1"): the channel own live page (YouTube), opened full screen in the TV browser.
 #EXTINF:-1 tvlink-web="1" tvg-logo="https://yt3.googleusercontent.com/54prTx28YpPxSpk_PfJGuOfQgcZbNdvbfk0adGePrAvINO4Mo9_bw3j-J4seXn6hNGuMr1ck=s176-c-k-c0x00ffffff-no-rj" group-title="News",Jamuna TV
 https://m.youtube.com/@jamunatvbd/live
 #EXTINF:-1 tvlink-web="1" tvg-logo="https://yt3.googleusercontent.com/8Q8MCd6ypr2Hzbp60VE_stJPl063kQYfeTxdIQkAXRfhdzxByLl0sJYHsk43uTM4W_cOzwcbPQ=s176-c-k-c0x00ffffff-no-rj" group-title="News",Channel 24
@@ -17,14 +17,6 @@ https://m.youtube.com/@EkhonTV/live
 https://m.youtube.com/@banglavisionnews/live
 #EXTINF:-1 tvlink-web="1" tvg-logo="https://yt3.googleusercontent.com/Mntwmr7Ord5P5GIKfd5jFM3pwgFEoEPxAz6RkDC2QsAqG4SC7mkY0BGHs_ZwgvzPSkY1v0EH5DE=s176-c-k-c0x00ffffff-no-rj" group-title="News",ATN News
 https://m.youtube.com/@atnnewsltd/live
-#EXTINF:-1 tvlink-web="1" group-title="BTV",BTV
-https://www.btvlive.gov.bd/channel/BTV
-#EXTINF:-1 tvlink-web="1" group-title="BTV",BTV News
-https://www.btvlive.gov.bd/channel/BTV-News
-#EXTINF:-1 tvlink-web="1" group-title="BTV",BTV Chattogram
-https://www.btvlive.gov.bd/channel/BTV-Chattogram
-#EXTINF:-1 tvlink-web="1" group-title="BTV",Sangsad TV
-https://www.btvlive.gov.bd/channel/Sangsad-Television
 #EXTINF:-1 tvg-logo="https://i.imgur.com/lRpkGHj.png" group-title="Entertainment",Ekushey TV (ETV)
 https://ekusheyserver.com/etvlivesn.m3u8
 #EXTINF:-1 tvg-logo="https://i.imgur.com/yu8ugqt.png" group-title="Entertainment",RTV
