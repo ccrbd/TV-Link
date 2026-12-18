@@ -91,12 +91,7 @@ fun PlayerScreen(p: Player, close: () -> Unit) {
             }
             queue.items.getOrNull(queue.index + 1)?.takeIf { queue.index >= 0 }?.let { Text("Next: ${it.title}", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 
-            Row(Modifier.padding(top = 24.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Rounded.VolumeUp, "Volume")
-                var v by remember { mutableStateOf<Float?>(null) }
-                LaunchedEffect(info.volume, v) { if (v != null) { delay(1200); v = null } }
-                Slider((v ?: info.volume.toFloat()).coerceIn(0f, info.volumeMax.toFloat()), { n -> if (n.toInt() != v?.toInt()) Tv.volume(n.toInt()); v = n }, Modifier.weight(1f).padding(start = 12.dp), valueRange = 0f..maxOf(info.volumeMax, 1).toFloat())
-            }
+            VolumeBar(Modifier.padding(top = 24.dp))
             Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 Choice(Icons.Rounded.Audiotrack, "Audio", p.audio.map { it.id to it.name }, p.audioNow, p.audio.size > 2) { Tv.play("audio", it.toLong()) }
                 Choice(Icons.Rounded.Subtitles, "Subtitles", emptyList(), 0, true) { subs = true }

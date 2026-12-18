@@ -405,6 +405,16 @@ object Tv {
     fun key(k: String) { send("key", "k" to k) }
     fun text(s: String) { send("text", "s" to s) }
     fun volume(v: Int) { send("volume", "v" to v) }
+    @Volatile private var volumeWant: Int? = null
+    private var volumeJob: Job? = null
+    /** One step up or down from the volume asked for last, so quick presses add up before the TV answers. Returns it. */
+    fun volumeStep(d: Int): Int {
+        val i = info.value
+        val n = ((volumeWant ?: i.volume) + d).coerceIn(0, maxOf(i.volumeMax, 1))
+        volumeWant = n; volume(n)
+        volumeJob?.cancel(); volumeJob = scope.launch { delay(1500); volumeWant = null }
+        return n
+    }
     fun launch(pkg: String) { send("launch", "pkg" to pkg) }
     fun askScreen() { send("screen") }
     /** Turns the TV's link to Tailscale on or off. Off also takes the TV out of the Tailscale network. */

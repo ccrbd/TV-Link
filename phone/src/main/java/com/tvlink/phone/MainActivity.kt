@@ -130,9 +130,9 @@ class MainActivity : ComponentActivity() {
     /** The phone's volume buttons change the TV's volume. */
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
-        val k = when (e.keyCode) { KeyEvent.KEYCODE_VOLUME_UP -> "VOL_UP"; KeyEvent.KEYCODE_VOLUME_DOWN -> "VOL_DOWN"; else -> return super.dispatchKeyEvent(e) }
+        val d = when (e.keyCode) { KeyEvent.KEYCODE_VOLUME_UP -> 1; KeyEvent.KEYCODE_VOLUME_DOWN -> -1; else -> return super.dispatchKeyEvent(e) }
         if (Tv.link.value != Link.ON) return super.dispatchKeyEvent(e)
-        if (e.action == KeyEvent.ACTION_DOWN) Tv.key(k)
+        if (e.action == KeyEvent.ACTION_DOWN) { val n = Tv.volumeStep(d); Tv.messages.tryEmit("TV volume $n of ${Tv.info.value.volumeMax}") }
         return true
     }
 }

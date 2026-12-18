@@ -37,6 +37,20 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
 
         fun dropAll() = sockets.forEach { runCatching { it.close(WebSocketFrame.CloseCode.PolicyViolation, "forgotten", false) } }
 
+        private var volumeWatched = false
+        /** Volume changes from anywhere (the TV's own remote too) go to the phones and computers at once. */
+        private fun watchVolume(c: Context) {
+            if (volumeWatched) return
+            volumeWatched = true
+            val f = android.content.IntentFilter().apply { addAction("android.media.VOLUME_CHANGED_ACTION"); addAction("android.media.STREAM_MUTE_CHANGED_ACTION") }
+            val main = android.os.Handler(android.os.Looper.getMainLooper())
+            val send = Runnable { onVolume?.invoke() }
+            c.applicationContext.registerReceiver(object : android.content.BroadcastReceiver() {
+                override fun onReceive(x: Context, i: android.content.Intent) { main.removeCallbacks(send); main.postDelayed(send, 150) }
+            }, f)
+        }
+        @Volatile private var onVolume: (() -> Unit)? = null
+
         fun broadcast(o: JSONObject) {
             if (sockets.isEmpty()) return
             val s = o.toString()
@@ -45,6 +59,8 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
     }
 
     init {
+        watchVolume(c)
+        onVolume = { broadcast(state()) }
         Queue.onChange = { broadcast(queue()); Playback.queueChanged() }
         Playback.onChange = { broadcast(state()) }
         Show.onChange = { broadcast(state()) }
@@ -83,6 +99,9 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
             }
             "/api/apps" -> json(JSONObject().put("apps", apps()))
             "/api/log" -> json(JSONObject().put("log", JSONArray(Log.tail())))
+            "/api/pkgs" -> json(JSONObject().put("pkgs", JSONArray(c.packageManager.getInstalledPackages(0).map { it.packageName }.sorted())))
+            "/api/pkg" -> json(Diag.pkg(c, s.parameters["p"]?.firstOrNull() ?: ""))
+            "/api/apk" -> Diag.apk(c, s.parameters["p"]?.firstOrNull() ?: "")
             "/api/engine" -> json(JSONObject().put("settings", PlayerTest.read(c).json())
                 .put("files", JSONArray(c.dataDir.walkTopDown().maxDepth(6).filter { it.isFile }.take(300).map { "${it.path.removePrefix(c.dataDir.path)} ${it.length()} ${it.lastModified()}" }.toList()))
                 .put("log", java.io.File(c.filesDir, "engine.log").takeIf { it.exists() }?.readText()?.takeLast(400_000) ?: ""))

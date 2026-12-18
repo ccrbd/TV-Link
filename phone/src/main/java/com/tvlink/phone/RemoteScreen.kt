@@ -1,5 +1,7 @@
 package com.tvlink.phone
 
+import kotlin.math.roundToInt
+
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -80,11 +82,7 @@ fun RemoteScreen() {
             Key(Icons.Rounded.Home, "Home", "HOME")
             if (player.on) Key(Icons.Rounded.PlayArrow, "Play or pause", "") { Tv.play("toggle") } else Key(Icons.Rounded.PlayArrow, "Play or pause", "PLAY_PAUSE")
         }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.SpaceEvenly) {
-            Key(Icons.AutoMirrored.Rounded.VolumeDown, "Volume down", "VOL_DOWN", true)
-            Key(Icons.AutoMirrored.Rounded.VolumeOff, if (info.muted) "Sound on" else "Mute", "MUTE", lit = info.muted)
-            Key(Icons.AutoMirrored.Rounded.VolumeUp, "Volume up", "VOL_UP", true)
-        }
+        VolumeBar(Modifier.padding(top = 16.dp))
         var text by rememberSaveable { mutableStateOf("") }
         fun send() { if (text.isNotEmpty()) { Tv.text(text); text = "" } }
         OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 20.dp), label = { Text("Type on the TV") }, singleLine = true,
@@ -147,6 +145,33 @@ private fun Modifier.press(label: String, key: String, repeat: Boolean, other: (
 
 @Composable
 private fun Pad(i: ImageVector, label: String, key: String, modifier: Modifier) { Box(modifier.size(84.dp).clip(CircleShape).press(label, key, true), Alignment.Center) { Icon(i, null, Modifier.size(44.dp)) } }
+
+/** The TV's volume: − and + (hold to repeat), a bar to drag, and how loud it is now. */
+@Composable
+fun VolumeBar(modifier: Modifier = Modifier) {
+    val info by Tv.info.collectAsState()
+    val max = maxOf(info.volumeMax, 1)
+    var dragged by remember { mutableStateOf<Float?>(null) }
+    LaunchedEffect(info.volume, dragged) { if (dragged != null) { delay(1200); dragged = null } }
+    val now = (dragged?.roundToInt() ?: info.volume).coerceIn(0, max)
+    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .press("Volume down", "", true) { dragged = Tv.volumeStep(-1).toFloat() }, Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.VolumeDown, null) }
+            Slider(now.toFloat(), { n -> if (n.roundToInt() != dragged?.roundToInt()) Tv.volume(n.roundToInt()); dragged = n },
+                Modifier.weight(1f).padding(horizontal = 8.dp), valueRange = 0f..max.toFloat())
+            Box(Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .press("Volume up", "", true) { dragged = Tv.volumeStep(1).toFloat() }, Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null) }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(if (info.muted) "Muted · volume $now of $max" else "Volume $now of $max", style = MaterialTheme.typography.titleSmall)
+            TextButton({ Tv.key("MUTE") }) {
+                Icon(if (info.muted) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff, null, Modifier.size(18.dp))
+                Text(if (info.muted) "Sound on" else "Mute", Modifier.padding(start = 6.dp))
+            }
+        }
+    }
+}
 
 @Composable
 private fun Key(i: ImageVector, label: String, key: String, repeat: Boolean = false, lit: Boolean = false, other: (() -> Unit)? = null) {
