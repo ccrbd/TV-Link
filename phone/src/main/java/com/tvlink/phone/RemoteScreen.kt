@@ -1,6 +1,8 @@
 package com.tvlink.phone
 
 import kotlin.math.roundToInt
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -64,7 +66,9 @@ fun RemoteScreen() {
     var live by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         ShareScreenCard()
-        if (live) LiveView(info.screen, link == Link.ON)
+        if (live) LiveView(info.screen, link == Link.ON, info.touch)
+        if (live && info.touch && info.screen) Text("Tap, hold or drag on the picture to touch the TV there. This also reaches menus the arrows cannot.",
+            Modifier.fillMaxWidth().padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FilterChip(live, { live = !live }, { Text(if (live) "Hide the TV screen" else "Show the TV screen") })
         if (link == Link.ON && !info.keyboard) Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             Text("To use the arrows and typing: on the TV open Settings, Common, Input Method, and choose TV Link keyboard 2.", Modifier.padding(16.dp))
@@ -102,7 +106,7 @@ fun RemoteScreen() {
 }
 
 @Composable
-private fun LiveView(allowed: Boolean, on: Boolean) {
+private fun LiveView(allowed: Boolean, on: Boolean, touch: Boolean) {
     var img by remember { mutableStateOf<ImageBitmap?>(null) }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(allowed, on) {
@@ -118,13 +122,39 @@ private fun LiveView(allowed: Boolean, on: Boolean) {
     }
     Box(Modifier.padding(bottom = 8.dp).fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black), Alignment.Center) {
         val i = img
-        if (i != null) Image(i, "The TV screen now", Modifier.fillMaxSize())
+        var finger by remember { mutableStateOf<Offset?>(null) }
+        val buzz = LocalHapticFeedback.current
+        if (i != null) Image(i, "The TV screen now", Modifier.fillMaxSize().then(if (!touch) Modifier else Modifier.pointerInput(Unit) {
+            // The picture is the whole TV screen, so a spot on it is the same spot on the TV.
+            fun at(p: Offset) = (p.x / size.width).coerceIn(0f, 1f) to (p.y / size.height).coerceIn(0f, 1f)
+            awaitEachGesture {
+                val down = awaitFirstDown(); down.consume()
+                buzz.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                finger = down.position
+                at(down.position).let { (x, y) -> Tv.touch("down", x, y) }
+                var sent = down.position; var sentAt = System.currentTimeMillis()
+                var last = down.position
+                while (true) {
+                    val e = awaitPointerEvent()
+                    val c = e.changes.firstOrNull { it.id == down.id } ?: break
+                    c.consume(); last = c.position; finger = last
+                    if (!c.pressed) break
+                    // Moves at most 25 times a second, and only when the finger really moved.
+                    if ((last - sent).getDistance() > 3f && System.currentTimeMillis() - sentAt > 40) {
+                        at(last).let { (x, y) -> Tv.touch("move", x, y) }; sent = last; sentAt = System.currentTimeMillis()
+                    }
+                }
+                at(last).let { (x, y) -> Tv.touch("up", x, y) }
+                finger = null
+            }
+        }))
         else if (!on) Text("Not connected", color = Color.White)
         else if (allowed) CircularProgressIndicator()
         else Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("The TV has to allow this first.", color = Color.White)
             Button({ Tv.askScreen() }, Modifier.padding(top = 8.dp)) { Text("Ask the TV") }
         }
+        finger?.let { f -> Box(Modifier.fillMaxSize().drawBehind { drawCircle(Color.White.copy(alpha = 0.55f), 14.dp.toPx(), f); drawCircle(Color.Black.copy(alpha = 0.6f), 14.dp.toPx(), f, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }) }
     }
 }
 

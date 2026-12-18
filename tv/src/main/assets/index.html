@@ -109,7 +109,7 @@ function connect(){if(!token)return show(false);show(true);
   ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/');ws.binaryType='arraybuffer';
   ws.onopen=()=>{pingAt=0;ws.send(JSON.stringify({t:'auth',token,files:true}))};
   ws.onmessage=e=>{const m=JSON.parse(e.data);seen=Date.now();
-    if(m.t==='state'){wait=500;if(!timer)timer=setInterval(beat,3000);P=m.player||{state:'idle'};S=m.show||{on:false};castUi();
+    if(m.t==='state'){wait=500;if(m.touch!==undefined&&touchable!==!!m.touch){touchable=!!m.touch;$('#scr').style.cursor=touchable?'crosshair':'';$('#scr').title=touchable?'Click, hold or drag to touch the TV here':''}if(!timer)timer=setInterval(beat,3000);P=m.player||{state:'idle'};S=m.show||{on:false};castUi();
       $('#conn').textContent='Connected · TV app '+m.version;volume(m);player();slideshow()}
     else if(m.t==='queue'){Q=m;queue()}else if(m.t==='read')serve(m);else if(m.t==='res'&&m.msg)say(m.msg)};
   ws.onclose=e=>{clearInterval(timer);timer=0;if(e.code===1008){token='';delete localStorage.token;show(false);$('#conn').textContent='Not connected';return}
@@ -280,6 +280,14 @@ async function frame(){if(!live)return;const t=performance.now();
   try{const r=await api('screen');if(r.status===200){const u=URL.createObjectURL(await r.blob());$('#scr').src=u;$('#scr').hidden=false;if(last)URL.revokeObjectURL(last);last=u;$('#scrt').textContent=''}
   else $('#scrt').textContent='Waiting for the TV. If it asks, tick "Don’t show again" and press Start now.'}catch{$('#scrt').textContent='No picture, trying again…'}
   setTimeout(frame,Math.max(30,300-(performance.now()-t)))}
+// Clicking, holding or dragging on the picture touches the TV there (if the TV has its screen-share helper).
+let touchable=false,tdown=false,tmove=0;
+function tpos(e){const r=$('#scr').getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))}}
+$('#scr').addEventListener('pointerdown',e=>{if(!touchable||e.button!==0)return;e.preventDefault();$('#scr').setPointerCapture(e.pointerId);tdown=true;send({t:'touch',a:'down',...tpos(e)})});
+$('#scr').addEventListener('pointermove',e=>{if(!tdown)return;const n=performance.now();if(n-tmove<40)return;tmove=n;send({t:'touch',a:'move',...tpos(e)})});
+const tup=e=>{if(!tdown)return;tdown=false;send({t:'touch',a:'up',...tpos(e)})};
+$('#scr').addEventListener('pointerup',tup);$('#scr').addEventListener('pointercancel',tup);
+$('#scr').addEventListener('dragstart',e=>e.preventDefault());
 $('#scrb').onclick=()=>{live=!live;$('#scrb').textContent=live?'Hide TV screen':'Show TV screen';if(live){send({t:'screen'});frame()}else{$('#scr').hidden=true;$('#scrt').textContent=''}};
 // Space plays or pauses, unless typing.
 addEventListener('keydown',e=>{if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)&&token){e.preventDefault();send({t:'player',a:'toggle',v:0})}});

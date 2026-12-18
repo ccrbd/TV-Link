@@ -56,6 +56,7 @@ object ScreenView {
         projection = c.getSystemService(MediaProjectionManager::class.java).getMediaProjection(result, data)
         projection?.registerCallback(object : MediaProjection.Callback() { override fun onStop() = stop() }, handler)
         Log.add("screen view allowed")
+        ControlServer.stateChanged()
     }
 
     /** Asks on the TV. With "Don't show again" ticked before, Android approves without a question. */
@@ -121,6 +122,7 @@ object ScreenView {
         projection = null
         runCatching { p.stop() }
         Log.add("screen view stopped")
+        ControlServer.stateChanged()
     }
 }
 

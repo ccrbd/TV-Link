@@ -50,6 +50,8 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
             }, f)
         }
         @Volatile private var onVolume: (() -> Unit)? = null
+        /** Tells the phones and computers at once when something in the state changed outside a command. */
+        fun stateChanged() { onVolume?.invoke() }
 
         fun broadcast(o: JSONObject) {
             if (sockets.isEmpty()) return
@@ -181,7 +183,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
     private val audio get() = c.getSystemService(AudioManager::class.java)
 
     private fun state() = JSONObject().put("t", "state").put("version", BuildConfig.VERSION_NAME)
-        .put("keyboard", KeyboardService.instance != null).put("screen", ScreenView.allowed)
+        .put("keyboard", KeyboardService.instance != null).put("screen", ScreenView.allowed).put("touch", touchable)
         .put("volume", audio.getStreamVolume(AudioManager.STREAM_MUSIC)).put("volumeMax", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
         .put("muted", audio.isStreamMute(AudioManager.STREAM_MUSIC))
         .put("player", Playback.snapshot).put("show", Show.snapshot).put("cast", Cast.snapshot)
@@ -196,6 +198,8 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
     }
 
     /** Runs one command. Returns a short message for the person, or nothing when all is well. */
+    private val touchable by lazy { Touch.present(c) }
+
     private fun command(o: JSONObject, d: Devices.Device, reply: (String) -> Unit): String {
         when (o.getString("t")) {
             "add" -> {
@@ -217,6 +221,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
             "player" -> return Playback.command(c, o.getString("a"), o.optLong("v"))
             "volume" -> { audio.setStreamVolume(AudioManager.STREAM_MUSIC, o.getInt("v").coerceIn(0, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), AudioManager.FLAG_SHOW_UI); broadcast(state()) }
             "key" -> return key(o.getString("k"))
+            "touch" -> return Touch.touch(c, o.optString("a"), o.optDouble("x"), o.optDouble("y"))
             "text" -> return KeyboardService.instance?.type(o.getString("s").take(2000)) ?: NO_KEYBOARD
             "launch" -> {
                 val p = o.getString("pkg")

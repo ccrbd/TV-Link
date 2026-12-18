@@ -51,7 +51,7 @@ class Place(val pos: Long, val len: Long, val at: Long) {
     val part get() = if (len > 0) (pos.toFloat() / len).coerceIn(0f, 1f) else 0f
 }
 data class TvInfo(val version: String = "", val keyboard: Boolean = true, val screen: Boolean = false, val volume: Int = 0, val volumeMax: Int = 100, val muted: Boolean = false,
-                  val style: SubStyle? = null, val fonts: List<String> = emptyList())
+                  val touch: Boolean = false, val style: SubStyle? = null, val fonts: List<String> = emptyList())
 /** How subtitles look on the TV. Null on a TV app too old to change it. */
 data class SubStyle(val size: Int = 100, val color: Int = 0xFFFFFF, val font: String = "", val bold: Boolean = false, val outline: Int = 4, val box: Boolean = false, val margin: Int = 0) {
     fun json(): JSONObject = JSONObject().put("size", size).put("color", color).put("font", font).put("bold", bold).put("outline", outline).put("box", box).put("margin", margin)
@@ -352,7 +352,7 @@ object Tv {
                     val f = java.io.File(app.filesDir, "crash.txt")
                     if (f.exists()) { val t = runCatching { f.readText() }.getOrDefault(""); f.delete(); if (t.isNotEmpty()) ws?.send(JSONObject().put("t", "log").put("text", t.take(6000)).toString()) }
                 }
-                info.value = TvInfo(m.optString("version"), m.optBoolean("keyboard"), m.optBoolean("screen"), m.optInt("volume"), m.optInt("volumeMax", 100), m.optBoolean("muted"),
+                info.value = TvInfo(m.optString("version"), m.optBoolean("keyboard"), m.optBoolean("screen"), m.optInt("volume"), m.optInt("volumeMax", 100), m.optBoolean("muted"), m.optBoolean("touch"),
                     SubStyle.of(m.optJSONObject("subStyle")), m.optJSONArray("fonts")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList())
                 show.value = m.optJSONObject("show")?.let { o -> ShowState(o.optBoolean("on"), o.optInt("index"), o.optInt("count"), o.optBoolean("paused"), o.optInt("secs", 6),
                     o.optString("song"), o.optInt("songs"), o.optBoolean("musicOn"), o.optString("mode") == "music", o.optString("artist"),
@@ -408,6 +408,8 @@ object Tv {
     fun clear() { send("clear") }
     fun play(a: String, v: Long = 0) { send("player", "a" to a, "v" to v) }
     fun key(k: String) { send("key", "k" to k) }
+    /** A touch on the TV screen: [a] is down, move or up; [x] and [y] go from 0 to 1 across the screen. */
+    fun touch(a: String, x: Float, y: Float) { send("touch", "a" to a, "x" to x.toDouble(), "y" to y.toDouble()) }
     fun text(s: String) { send("text", "s" to s) }
     fun volume(v: Int) { send("volume", "v" to v) }
     @Volatile private var volumeWant: Int? = null
