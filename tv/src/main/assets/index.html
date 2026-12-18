@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TV Link</title>
+<style>
+:root{--bg:#0c181a;--card:#15272a;--key:#203b3f;--ink:#eef6f4;--dim:#9db3b1;--acc:#5ec8a8;--bad:#f0907a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:16px;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));align-items:start}
+header{grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+h1{font-size:22px;margin:0}h2{font-size:15px;margin:0 0 10px;color:var(--acc);font-weight:600}
+section{background:var(--card);border-radius:14px;padding:16px;min-width:0}.wide{grid-column:1/-1}
+button,input,select{font:inherit;color:inherit;border:0;border-radius:10px;background:var(--key);padding:11px 12px;min-height:46px}
+button{cursor:pointer}button:hover{background:#29494e}button:active{background:#1c786c}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc)}
+button.main{background:var(--acc);color:#06201a;font-weight:600}button.main:hover{background:#79d8bb}
+button:disabled{opacity:.45;cursor:default}
+input{width:100%}input[type=range]{padding:0;min-height:30px;accent-color:var(--acc);background:none}
+select{width:100%;min-width:0}
+.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.row>*{flex:1;min-width:0}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.pad button{min-height:56px}
+.dim{color:var(--dim);font-size:14px}.bad{color:var(--bad)}[hidden]{display:none!important}
+#ttl{font-size:20px;font-weight:600;overflow-wrap:anywhere}
+.ctl button{font-size:15px}
+.lbl{display:block;margin:12px 0 4px}
+#drop{border:2px dashed #33585d;border-radius:12px;padding:22px 14px;text-align:center;cursor:pointer}
+#drop:hover,#drop.over{border-color:var(--acc);background:#18322f}
+body.over #drop{border-color:var(--acc);background:#18322f}
+#picked li,#q li{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #20373a}
+#picked,#q{list-style:none;margin:0;padding:0}
+#q li span.t,#picked li span.t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#q li small{display:block;color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#q li button{min-height:38px;padding:6px 10px;flex:none}
+#q li.now{color:var(--acc);font-weight:600}#q li.old{opacity:.55}
+#q li .warn{color:var(--bad)}
+.chip{display:inline-block;background:#203b3f;border-radius:8px;padding:2px 8px;font-size:12px;color:var(--dim);margin-left:6px}
+#sending{color:var(--acc)}
+#scr{width:100%;border-radius:10px;margin-top:8px}
+</style></head><body><main>
+<header><h1>TV Link <span id="tvname" class="dim"></span></h1><span><span id="sending" class="dim"></span> <span id="conn" class="dim" role="status">Not connected</span></span></header>
+
+<section id="pair" class="wide"><h2>Connect to this TV</h2>
+<form id="pf"><label class="dim" for="code">Open TV Link on the TV and type the code it shows</label>
+<input id="code" inputmode="numeric" autocomplete="off" maxlength="6"><div class="row"><button class="main">Connect</button></div></form><p id="perr" class="bad" role="alert"></p></section>
+
+<section class="on wide" hidden id="showbox"><h2 id="showh">Slideshow on the TV</h2><div id="showt"></div><div id="shows" class="dim"></div>
+<div class="row ctl"><button data-s="prev">◀ Previous</button><button data-s="toggle" id="showpp">Pause</button><button data-s="next">Next ▶</button><button data-s="song" id="showsong">Next song</button><button data-s="stop">Stop</button></div></section>
+
+<section class="on" hidden><h2>Now playing</h2><div id="ttl">Nothing is playing</div><div id="pmsg" class="dim"></div>
+<input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"><div class="dim" id="tm"></div>
+<div class="row ctl"><button data-p="prev" aria-label="Previous">⏮</button><button data-p="skip" data-v="-10000">−10 s</button><button data-p="toggle" id="pp" class="main">Play</button><button data-p="skip" data-v="10000">+10 s</button><button data-p="next" aria-label="Next">⏭</button><button data-p="stop" aria-label="Stop">⏹</button></div>
+<label class="lbl dim" for="vol">Volume <span id="voln"></span></label><div class="row" style="margin-top:0;align-items:center"><input id="vol" type="range" min="0" max="100" style="flex:4"><button data-k="MUTE" id="mute">Mute</button></div>
+<div id="tracks" hidden>
+<div class="row"><div><label class="lbl dim" for="audio">Sound</label><select id="audio"></select></div><div><label class="lbl dim" for="subs">Subtitles</label><select id="subs"></select></div></div>
+<div class="row" style="align-items:center"><span class="dim">Subtitle timing <b id="delay">0.0 s</b></span><button data-d="-500">Earlier</button><button data-d="500">Later</button></div>
+</div>
+<div class="row"><button id="addsub">Add a subtitle file…</button></div><input id="subfile" type="file" accept=".srt,.vtt,.ass,.ssa,.sub,.txt" hidden>
+</section>
+
+<section class="on" hidden><h2>Play from this computer</h2>
+<div id="drop" tabindex="0" role="button" aria-label="Choose videos from this computer"><b>Drop videos or music here</b><br><span class="dim">or click to choose. Add subtitle files with the same name and they come along.</span></div>
+<input id="pick" type="file" multiple hidden accept="video/*,audio/*,.mkv,.avi,.ts,.m2ts,.flv,.wmv,.mov,.mp4,.webm,.3gp,.srt,.vtt,.ass,.ssa,.sub">
+<div id="pickbox" hidden><ul id="picked"></ul>
+<div class="row"><button class="main" data-at="now">Play now</button><button data-at="next">Play next</button><button data-at="end">Add to queue</button><button id="pickx">Cancel</button></div></div>
+<p class="dim">The files are not copied to the TV: it plays them from here. Keep this page open, and this computer awake, while they play.</p>
+<h2 style="margin-top:18px">Play a video link</h2><form id="vf"><label class="dim" for="url">Video address</label><input id="url" type="url" placeholder="http://…/movie.mkv">
+<div class="row"><button class="main">Play now</button><button type="button" id="addq">Add to queue</button></div></form></section>
+
+<section class="on" hidden><h2>Queue <span id="qn" class="chip"></span></h2><ol id="q"></ol><div class="row"><button id="clear">Clear the queue</button></div></section>
+
+<section class="on" hidden><h2>Remote</h2><div class="pad">
+<button data-k="BACK">Back</button><button data-k="UP" aria-label="Up">▲</button><button data-k="HOME">Home</button>
+<button data-k="LEFT" aria-label="Left">◀</button><button data-k="OK">OK</button><button data-k="RIGHT" aria-label="Right">▶</button>
+<button data-k="VOL_DOWN">Vol −</button><button data-k="DOWN" aria-label="Down">▼</button><button data-k="VOL_UP">Vol +</button></div>
+<div class="row"><select id="app" aria-label="Open a TV app"><option value="">Open an app…</option></select></div>
+<form id="tf" style="margin-top:14px"><label class="dim" for="txt">Select a text box on the TV, then type here</label><input id="txt" autocomplete="off">
+<div class="row"><button>Send</button><button type="button" data-k="DELETE">Delete</button><button type="button" data-k="ENTER">Enter</button></div></form>
+<p id="res" class="bad" role="alert"></p></section>
+
+<section class="on" hidden><h2>Show this computer on the TV</h2>
+<p id="castt" class="dim"></p>
+<label class="dim" id="castsl"><input type="checkbox" id="castsnd" checked> With sound</label>
+<div class="row"><button id="castb" class="main">Show this computer</button></div>
+</section>
+
+<section class="on" hidden><h2>TV screen</h2><img id="scr" alt="Live picture of the TV" hidden><p id="scrt" class="dim"></p>
+<div class="row"><button id="scrb">Show TV screen</button></div>
+<h2 style="margin-top:18px">Update the TV app</h2><input id="apk" type="file" accept=".apk" aria-label="Update file"><div class="row"><button id="up">Send update</button></div><p id="upr" class="dim" role="status"></p></section>
+</main><script>
+const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
+let token=localStorage.token||'',id=localStorage.id||(localStorage.id=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('')),ws,seen=0,timer,wait=500,P={state:'idle'},Q={items:[],cur:''},S={on:false},drag=false,volDrag=false;
+const files=new Map(); // file id -> File, kept only while this page is open
+const VID=/\.(mkv|mp4|m4v|avi|mov|webm|ts|m2ts|mts|flv|wmv|mpg|mpeg|3gp|ogv|mp3|m4a|aac|flac|ogg|opus|wav|wma)$/i,SUB=/\.(srt|vtt|ass|ssa|sub|txt)$/i;
+const api=(p,o={})=>fetch('/api/'+p,{...o,headers:{'X-Token':token}});
+const show=on=>{$('#pair').hidden=on;$$('.on').forEach(e=>e.hidden=!on||(e.id==='showbox'&&!S.on))};
+const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));else say('Not connected to the TV')};
+let st;const say=m=>{$('#res').textContent=m;clearTimeout(st);st=setTimeout(()=>$('#res').textContent='',8000);if(m)toast(m)};
+const toast=m=>{const t=$('#conn');const o=t.textContent;t.textContent=m;t.classList.add('bad');setTimeout(()=>{t.classList.remove('bad');if(t.textContent===m)t.textContent=o},5000)};
+const clock=ms=>{const s=Math.max(0,Math.floor(ms/1000)),p=n=>String(n).padStart(2,'0');return s>=3600?`${Math.floor(s/3600)}:${p(Math.floor(s/60)%60)}:${p(s%60)}`:`${Math.floor(s/60)}:${p(s%60)}`};
+const mb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':Math.round(n/1e6)+' MB';
+const el=(t,props={},...kids)=>{const e=Object.assign(document.createElement(t),props);e.append(...kids);return e};
+// The same file always gets the same id, so the TV remembers where it was, and its queue works again once the file is added again.
+function h53(s,seed){let a=0xdeadbeef^seed,b=0x41c6ce57^seed;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}
+  a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return(4294967296*(2097151&b)+(a>>>0)).toString(16).padStart(14,'0')}
+// From the name, the size and the file's first and last bytes: not its date, which copying changes.
+const fileId=async f=>{const part=async(a,b)=>{const u=new Uint8Array(await f.slice(a,b).arrayBuffer());let s='';for(let i=0;i<u.length;i+=97)s+=String.fromCharCode(u[i]);return s};
+  const k=f.name+'|'+f.size+'|'+await part(0,65536)+'|'+await part(Math.max(0,f.size-65536),f.size);return h53(k,1)+h53(k,2)+'-'+f.size};
+const mine=i=>i.dev===id&&i.path&&i.path.startsWith('/b/');
+
+function connect(){if(!token)return show(false);show(true);
+  ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/');ws.binaryType='arraybuffer';
+  ws.onopen=()=>{pingAt=0;ws.send(JSON.stringify({t:'auth',token,files:true}))};
+  ws.onmessage=e=>{const m=JSON.parse(e.data);seen=Date.now();
+    if(m.t==='state'){wait=500;if(!timer)timer=setInterval(beat,3000);P=m.player||{state:'idle'};S=m.show||{on:false};castUi();
+      $('#conn').textContent='Connected · TV app '+m.version;volume(m);player();slideshow()}
+    else if(m.t==='queue'){Q=m;queue()}else if(m.t==='read')serve(m);else if(m.t==='res'&&m.msg)say(m.msg)};
+  ws.onclose=e=>{clearInterval(timer);timer=0;if(e.code===1008){token='';delete localStorage.token;show(false);$('#conn').textContent='Not connected';return}
+    $('#conn').textContent='Reconnecting…';setTimeout(connect,wait);wait=Math.min(wait*2,5000)}}
+// ---- Showing this computer's screen on the TV: H.264 from the browser's own encoder, in the phone's format ----
+// Pieces: [kind 1 setup / 2 picture / 3 sound][flags 1 = whole picture][8-byte time in µs][data].
+let cast=null;
+const castOk=()=>window.isSecureContext&&!!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)&&!!window.VideoEncoder;
+function castUi(){const b=$('#castb'),t=$('#castt');
+  if(cast){b.textContent='Stop showing this computer';b.disabled=false;$('#castsl').hidden=true;t.textContent='The TV shows this computer'+(cast.sound?', with sound.':'.')+' Back on the TV remote also stops it.';return}
+  b.textContent='Show this computer';$('#castsl').hidden=!castOk();b.disabled=!castOk();t.textContent='';
+  if(castOk())t.textContent="The TV shows this computer's screen, a window or a browser tab, live.";
+  else if(window.isSecureContext)t.textContent='This browser cannot do it. Use a recent Chrome, Edge or Safari.';
+  else{const f='chrome://flags/#unsafely-treat-insecure-origin-as-secure';
+    t.append('Browsers allow screen sharing only on secure pages. To allow it for this TV in Chrome or Edge, once: open ',el('b',{textContent:f}),
+      ' (copy it into the address bar), add ',el('b',{textContent:location.origin}),', choose Enabled, then Relaunch.')}}
+$('#castb').onclick=()=>cast?cast.stop():startCast();
+function nals(u){const r=[];let i=0,s=-1;const n=u.length;
+  while(i+3<n){if(u[i]===0&&u[i+1]===0&&(u[i+2]===1||(u[i+2]===0&&u[i+3]===1))){if(s>=0)r.push([s,i]);s=i;i+=u[i+2]===1?3:4}else i++}
+  if(s>=0)r.push([s,n]);return r}
+// The SPS and PPS of a whole picture: what the TV's decoder needs first.
+function paramSets(u){const ps=nals(u).filter(([a])=>{let k=a;while(u[k]===0)k++;const t=u[k+1]&31;return t===7||t===8});
+  const o=new Uint8Array(ps.reduce((x,[a,b])=>x+b-a,0));let p=0;for(const[a,b]of ps){o.set(u.subarray(a,b),p);p+=b-a}return o}
+async function startCast(){
+  const codecs=['avc1.640028','avc1.4D0028','avc1.42E028'];let codec='';
+  for(const c of codecs){try{if((await VideoEncoder.isConfigSupported({codec:c,width:1920,height:1080,avc:{format:'annexb'}})).supported){codec=c;break}}catch{}}
+  if(!codec){say('This browser cannot make the video the TV needs.');return}
+  let stream;
+  try{stream=await navigator.mediaDevices.getDisplayMedia({video:{frameRate:30,width:{max:1920},height:{max:1080}},audio:$('#castsnd').checked,systemAudio:'include',selfBrowserSurface:'exclude'})}
+  catch(e){if(e.name!=='NotAllowedError')say('Could not share the screen: '+e.message);return}
+  const vt=stream.getVideoTracks()[0],at=stream.getAudioTracks()[0];
+  const sock=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/');sock.binaryType='arraybuffer';
+  const cv=document.createElement('canvas'),g=cv.getContext('2d');
+  let enc=null,W=0,H=0,wantKey=true,lastKey=0,lastFrame=0,sentSetup='',ended=false,actx=null,timer=0,vid=null;
+  const c={sound:!!at,stop:()=>end()};cast=c;castUi();
+  const piece=(kind,flags,us,u)=>{if(sock.readyState!==1)return;const b=new Uint8Array(10+u.byteLength);b[0]=kind;b[1]=flags;
+    new DataView(b.buffer).setBigUint64(2,BigInt(Math.max(0,Math.round(us))));b.set(u,10);sock.send(b)};
+  const fit=(w,h)=>{const k=Math.min(1,1920/w,1080/h);return[Math.max(16,Math.floor(w*k/16)*16),Math.max(16,Math.floor(h*k/16)*16)]};
+  function configure(w,h){[W,H]=fit(w,h);cv.width=W;cv.height=H;if(enc&&enc.state!=='closed')enc.close();
+    enc=new VideoEncoder({output:ch=>{const u=new Uint8Array(ch.byteLength);ch.copyTo(u);
+        if(ch.type==='key'){const ps=paramSets(u),sig=W+'x'+H+':'+Array.from(ps).join(',');if(ps.length&&sig!==sentSetup){sentSetup=sig;piece(1,0,0,ps)}}
+        piece(2,ch.type==='key'?1:0,ch.timestamp,u)},
+      error:e=>{say('Screen sharing stopped: '+e.message);end()}});
+    enc.configure({codec,width:W,height:H,bitrate:6e6,framerate:30,latencyMode:'realtime',avc:{format:'annexb'}});wantKey=true}
+  function encode(ts){if(!enc||enc.state!=='configured')return;
+    if(sock.bufferedAmount>1.5e6||enc.encodeQueueSize>2){wantKey=true;return} // the network or the encoder is behind: skip, then start again whole
+    const key=wantKey||performance.now()-lastKey>2000;if(key){wantKey=false;lastKey=performance.now()}
+    const f=new VideoFrame(cv,{timestamp:ts});enc.encode(f,{keyFrame:key});f.close();lastFrame=performance.now()}
+  function draw(src,w,h,ts){if(ended)return;const[nw,nh]=fit(w,h);
+    if(nw!==W||nh!==H){const first=!W;configure(w,h);sock.readyState===1&&sock.send(JSON.stringify(first?{t:'cast',w:W,h:H,sound:!!at}:{t:'castfmt',w:W,h:H}))}
+    g.drawImage(src,0,0,W,H);encode(ts)}
+  function end(){if(ended)return;ended=true;clearInterval(timer);stream.getTracks().forEach(t=>t.stop());try{enc&&enc.state!=='closed'&&enc.close()}catch{}
+    try{actx&&actx.close()}catch{}if(sock.readyState<=1)sock.close();if(cast===c)cast=null;castUi()}
+  vt.onended=end;
+  sock.onclose=()=>{if(!ended){say('The TV stopped showing this computer.');end()}};
+  sock.onmessage=e=>{if(typeof e.data==='string'){const m=JSON.parse(e.data);if(m.t==='key')wantKey=true}};
+  await new Promise((ok,no)=>{sock.onopen=ok;sock.onerror=no}).catch(()=>{say('Could not reach the TV.');end()});if(ended)return;
+  sock.send(JSON.stringify({t:'auth',token,cast:true}));
+  // A still screen sends no new pictures, but the TV may ask for a whole one.
+  timer=setInterval(()=>{if(W&&(wantKey||performance.now()-lastFrame>1000))encode(performance.now()*1000)},500);
+  if(window.MediaStreamTrackProcessor){ // Chrome, Edge: keeps going while this page is in the background
+    const rd=new MediaStreamTrackProcessor({track:vt}).readable.getReader();
+    (async()=>{while(!ended){const{value:f,done}=await rd.read().catch(()=>({done:true}));if(done)break;draw(f,f.displayWidth,f.displayHeight,f.timestamp);f.close()}})()}
+  else{vid=el('video',{muted:true,playsInline:true});vid.srcObject=stream;await vid.play().catch(()=>{});
+    const t0=performance.now();const tick=()=>{if(ended)return;if(vid.videoWidth)draw(vid,vid.videoWidth,vid.videoHeight,(performance.now()-t0)*1000);
+      vid.requestVideoFrameCallback?vid.requestVideoFrameCallback(tick):setTimeout(tick,33)};tick()}
+  if(at){actx=new AudioContext({sampleRate:48000});const src=actx.createMediaStreamSource(new MediaStream([at])),pr=actx.createScriptProcessor(1024,2,2);
+    pr.onaudioprocess=e=>{const b=e.inputBuffer,L=b.getChannelData(0),R=b.numberOfChannels>1?b.getChannelData(1):L,o=new Int16Array(L.length*2);
+      for(let i=0;i<L.length;i++){o[2*i]=Math.max(-1,Math.min(1,L[i]))*32767;o[2*i+1]=Math.max(-1,Math.min(1,R[i]))*32767}
+      piece(3,0,actx.currentTime*1e6,new Uint8Array(o.buffer))};
+    src.connect(pr);pr.connect(actx.destination)}}
+window.addEventListener('pagehide',()=>cast&&cast.stop());
+
+// A ping, and the next one only once it is answered. In a background tab this runs only once a minute,
+// so it gives up only when a ping stayed unanswered.
+let pingAt=0;
+function beat(){const now=Date.now();if(pingAt&&seen<pingAt){if(now-pingAt>9000){pingAt=0;ws.close()}return}pingAt=now;send({t:'ping',id:now})}
+
+// The TV asks for a piece of a file; this page reads it from the disk and sends it.
+let sent=0,sentShown=0,sendTimer;
+async function serve(m){const f=files.get(m.f);let out;
+  if(!f){out=new Uint8Array(5);out[4]=1}
+  else{const b=new Uint8Array(await f.slice(m.o,m.o+m.n).arrayBuffer());out=new Uint8Array(5+b.length);out.set(b,5);sent+=b.length}
+  new DataView(out.buffer).setUint32(0,m.r);if(ws&&ws.readyState===1)ws.send(out);
+  if(!sendTimer)sendTimer=setInterval(()=>{const r=(sent-sentShown)/2;sentShown=sent;$('#sending').textContent=r>0?'Sending to the TV '+(r/1e6).toFixed(1)+' MB/s ·':'';if(!r){clearInterval(sendTimer);sendTimer=0}},2000)}
+
+function volume(m){if(m.volumeMax==null)return;const v=$('#vol');v.max=m.volumeMax;if(!volDrag)v.value=m.volume;$('#voln').textContent=m.muted?'(muted)':m.volume+' of '+m.volumeMax;$('#mute').textContent=m.muted?'Unmute':'Mute'}
+function opts(sel,t){const s=$(sel);const key=JSON.stringify(t);if(s.dataset.k!==key){s.dataset.k=key;const all=(t.all||[]).length?t.all:[{id:-1,name:'None'}];s.replaceChildren(...all.map(o=>el('option',{value:o.id,textContent:o.name})))}
+  if(document.activeElement!==s)s.value=t.now}
+function player(){const on=P.state&&P.state!=='idle',c=Q.items.find(i=>i.id===Q.cur);
+  $('#ttl').textContent=on?P.title:c?c.title:'Nothing is playing';
+  $('#pmsg').textContent=P.msg||({opening:'Starting…',paused:'Paused',waiting:'Waiting…'}[P.state]||'');
+  $('#pp').textContent=P.state==='playing'?'Pause':'Play';
+  $('#tm').textContent=on?clock(P.time)+(P.length?' / '+clock(P.length):''):'';if(!drag)$('#seek').value=on&&P.length?P.time/P.length*1000:0;
+  const tr=on&&(P.audio||P.subs);$('#tracks').hidden=!tr;
+  if(tr){if(P.audio)opts('#audio',P.audio);if(P.subs)opts('#subs',P.subs);$('#delay').textContent=((P.delay||0)/1000).toFixed(1)+' s'}}
+function slideshow(){const b=$('#showbox');b.hidden=!S.on||!token;if(!S.on)return;const music=S.mode==='music';
+  $('#showh').textContent=music?'Music on the TV':'Slideshow on the TV';
+  $('#showt').textContent=music?(S.song||'')+(S.artist?' — '+S.artist:''):'Photo '+(S.index+1)+' of '+S.count+(S.paused?' · paused':'');
+  $('#shows').textContent=music?(S.dur?clock(S.pos)+' / '+clock(S.dur):'')+(S.songs>1?' · song '+(S.songIndex+1)+' of '+S.songs:'')+(S.paused?' · paused':''):(S.songs?'♪ '+S.song:'No music');
+  $('#showpp').textContent=S.paused?'Play':'Pause';$('#showsong').hidden=music||!S.songs}
+function queue(){const o=$('#q');o.replaceChildren();const n=Q.items.findIndex(i=>i.id===Q.cur);$('#qn').textContent=Q.items.length||'';
+  Q.items.forEach((i,x)=>{const away=mine(i)&&!files.has(i.path.slice(3));
+    const t=el('span',{className:'t',title:i.title},i.title,el('small',{className:away?'warn':''},away?'Add this file here again to play it':mine(i)?'From this computer':i.from?'From '+i.from:i.url?'Link':''));
+    const b=(txt,lab,f)=>el('button',{textContent:txt,onclick:f,ariaLabel:lab+' '+i.title,title:lab});
+    o.append(el('li',{className:x===n?'now':x<n?'old':''},t,
+      b('▲','Move up',()=>x>0&&send({t:'move',id:i.id,before:Q.items[x-1].id})),
+      b('▼','Move down',()=>x<Q.items.length-1&&send({t:'move',id:i.id,before:Q.items[x+2]?Q.items[x+2].id:''})),
+      b('▶','Play',()=>send({t:'jump',id:i.id})),b('✕','Remove',()=>send({t:'remove',ids:[i.id]}))))});
+  if(!Q.items.length)o.append(el('li',{className:'dim'},'The queue is empty'));player()}
+
+// Choosing files
+let picked=[];
+const base=n=>n.replace(/\.[^.]+$/,'').toLowerCase();
+function choose(list){const all=[...list];const v=all.filter(f=>VID.test(f.name)||/^(video|audio)\//.test(f.type));const s=all.filter(f=>SUB.test(f.name));
+  if(!v.length&&s.length){addSubs(s[0]);return}
+  if(!v.length){say('Those are not videos or music');return}
+  picked=v.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).map(f=>({f,subs:s.filter(x=>base(x.name).startsWith(base(f.name))||(v.length===1))}));
+  $('#picked').replaceChildren(...picked.map(p=>el('li',{},el('span',{className:'t',title:p.f.name},p.f.name),el('span',{className:'dim'},mb(p.f.size)+(p.subs.length?' · subtitles':'')))));
+  $('#pickbox').hidden=false}
+const b64=async f=>{const b=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(s)};
+const ext=n=>n.split('.').pop().toLowerCase();
+async function queueFiles(at){const items=[],back=[];
+  for(const p of picked){const fid=await fileId(p.f);files.set(fid,p.f);
+    // Already in the queue from before (this page was closed or reloaded): it can play again, no need to add it twice.
+    const old=Q.items.find(i=>mine(i)&&i.path.slice(3)===fid);if(old){back.push(old);continue}
+    const subs=[];for(const s of p.subs.slice(0,4))if(s.size<4e6)subs.push({name:s.name,ext:ext(s.name),b64:await b64(s)});
+    items.push({file:fid,title:p.f.name.replace(/\.[^.]+$/,''),subs})}
+  picked=[];$('#pickbox').hidden=true;$('#pick').value='';
+  if(items.length)send({t:'add',at,items});
+  else if(back.length&&(at==='now'||back.some(i=>i.id===Q.cur&&P.state==='error')))send({t:'jump',id:(back.find(i=>i.id===Q.cur)||back[0]).id});
+  if(back.length&&!items.length)say(back.length===1?'That file is in the queue already and can play again':'Those files are in the queue already and can play again');
+  queue()}
+async function addSubs(f){if(!P.id&&!Q.cur){say('Play a video first, then add its subtitles');return}if(f.size>4e6){say('That file is too big for subtitles');return}
+  send({t:'subtext',name:f.name,ext:ext(f.name),b64:await b64(f)});say('')}
+$('#drop').onclick=()=>$('#pick').click();$('#drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#pick').click()}};
+$('#pick').onchange=e=>choose(e.target.files);
+$$('[data-at]').forEach(b=>b.onclick=()=>queueFiles(b.dataset.at));$('#pickx').onclick=()=>{picked=[];$('#pickbox').hidden=true;$('#pick').value=''};
+let dragN=0;addEventListener('dragenter',e=>{e.preventDefault();if(++dragN===1)document.body.classList.add('over')});
+addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('over')}});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('over');if(token&&e.dataTransfer.files.length)choose(e.dataTransfer.files)});
+$('#addsub').onclick=()=>$('#subfile').click();$('#subfile').onchange=e=>{if(e.target.files[0])addSubs(e.target.files[0]);e.target.value=''};
+// Leaving the page stops the TV from reading files kept here.
+addEventListener('beforeunload',e=>{const n=Q.items.findIndex(i=>i.id===Q.cur);if(Q.items.slice(Math.max(0,n)).some(i=>mine(i)&&files.has(i.path.slice(3)))){e.preventDefault();e.returnValue=''}});
+
+$('#pf').onsubmit=async e=>{e.preventDefault();$('#perr').textContent='';
+  try{const r=await fetch('/api/pair',{method:'POST',body:JSON.stringify({code:$('#code').value.trim(),id,name:/Mac/.test(navigator.userAgent)?'Mac':/Windows/.test(navigator.userAgent)?'Windows PC':'Computer'})}),j=await r.json();
+  if(!r.ok){$('#perr').textContent=j.error;return}token=localStorage.token=j.token;$('#code').value='';connect()}catch{$('#perr').textContent='Could not reach the TV.'}};
+$$('[data-k]').forEach(b=>b.onclick=()=>send({t:'key',k:b.dataset.k}));
+$$('[data-p]').forEach(b=>b.onclick=()=>send({t:'player',a:b.dataset.p,v:+b.dataset.v||0}));
+$$('[data-s]').forEach(b=>b.onclick=()=>send({t:'showctl',a:b.dataset.s,v:0}));
+$$('[data-d]').forEach(b=>b.onclick=()=>send({t:'player',a:'subdelay',v:(P.delay||0)+ +b.dataset.d}));
+$('#audio').onchange=e=>send({t:'player',a:'audio',v:+e.target.value});$('#subs').onchange=e=>send({t:'player',a:'sub',v:+e.target.value});
+$('#seek').oninput=()=>{drag=true;$('#tm').textContent=clock(P.length*$('#seek').value/1000)};
+$('#seek').onchange=()=>{drag=false;if(P.length)send({t:'player',a:'seek',v:Math.round(P.length*$('#seek').value/1000)})};
+$('#vol').oninput=()=>{volDrag=true};$('#vol').onchange=()=>{volDrag=false;send({t:'volume',v:+$('#vol').value})};
+const link=at=>{const u=$('#url').value.trim();if(!u)return;send({t:'add',at,items:[{url:u}]});$('#url').value=''};
+$('#vf').onsubmit=e=>{e.preventDefault();link('now')};$('#addq').onclick=()=>link('end');
+$('#clear').onclick=()=>{if(Q.items.length&&confirm('Remove everything from the queue?'))send({t:'clear'})};
+$('#tf').onsubmit=e=>{e.preventDefault();if($('#txt').value){send({t:'text',s:$('#txt').value});$('#txt').value=''}};
+$('#app').onfocus=async()=>{if($('#app').length>1)return;try{(await(await api('apps')).json()).apps.forEach(a=>$('#app').add(new Option(a.name,a.pkg)))}catch{say('Could not read the app list')}};
+$('#app').onchange=e=>{if(e.target.value)send({t:'launch',pkg:e.target.value});e.target.value=''};
+$('#up').onclick=async()=>{const f=$('#apk').files[0];if(!f){$('#upr').textContent='Choose the update file first.';return}$('#upr').textContent='Sending…';
+  try{const j=await(await api('update',{method:'POST',body:f})).json();$('#upr').textContent=j.result||j.error}catch{$('#upr').textContent='Sending failed. Try again.'}};
+let live=false,last='';
+async function frame(){if(!live)return;const t=performance.now();
+  try{const r=await api('screen');if(r.status===200){const u=URL.createObjectURL(await r.blob());$('#scr').src=u;$('#scr').hidden=false;if(last)URL.revokeObjectURL(last);last=u;$('#scrt').textContent=''}
+  else $('#scrt').textContent='Waiting for the TV. If it asks, tick "Don’t show again" and press Start now.'}catch{$('#scrt').textContent='No picture, trying again…'}
+  setTimeout(frame,Math.max(30,300-(performance.now()-t)))}
+$('#scrb').onclick=()=>{live=!live;$('#scrb').textContent=live?'Hide TV screen':'Show TV screen';if(live){send({t:'screen'});frame()}else{$('#scr').hidden=true;$('#scrt').textContent=''}};
+// Space plays or pauses, unless typing.
+addEventListener('keydown',e=>{if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)&&token){e.preventDefault();send({t:'player',a:'toggle',v:0})}});
+fetch('/api/hello').then(r=>r.json()).then(j=>$('#tvname').textContent='· '+j.name).catch(()=>{});
+connect();
+</script></body></html>

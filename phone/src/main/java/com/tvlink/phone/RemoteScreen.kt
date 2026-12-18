@@ -1,0 +1,154 @@
+package com.tvlink.phone
+
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Backspace
+import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+@Composable
+fun RemoteScreen() {
+    val link by Tv.link.collectAsState(); val info by Tv.info.collectAsState(); val player by Tv.player.collectAsState()
+    var live by rememberSaveable { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        ShareScreenCard()
+        if (live) LiveView(info.screen, link == Link.ON)
+        FilterChip(live, { live = !live }, { Text(if (live) "Hide the TV screen" else "Show the TV screen") })
+        if (link == Link.ON && !info.keyboard) Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Text("To use the arrows and typing: on the TV open Settings, Common, Input Method, and choose TV Link keyboard 2.", Modifier.padding(16.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.size(264.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            Pad(Icons.Rounded.KeyboardArrowUp, "Up", "UP", Modifier.align(Alignment.TopCenter))
+            Pad(Icons.Rounded.KeyboardArrowDown, "Down", "DOWN", Modifier.align(Alignment.BottomCenter))
+            Pad(Icons.Rounded.KeyboardArrowLeft, "Left", "LEFT", Modifier.align(Alignment.CenterStart))
+            Pad(Icons.Rounded.KeyboardArrowRight, "Right", "RIGHT", Modifier.align(Alignment.CenterEnd))
+            Box(Modifier.align(Alignment.Center).size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).press("OK", "OK", false), Alignment.Center) { Text("OK", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge) }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 20.dp), Arrangement.SpaceEvenly) {
+            Key(Icons.AutoMirrored.Rounded.ArrowBack, "Back", "BACK")
+            Key(Icons.Rounded.Home, "Home", "HOME")
+            if (player.on) Key(Icons.Rounded.PlayArrow, "Play or pause", "") { Tv.play("toggle") } else Key(Icons.Rounded.PlayArrow, "Play or pause", "PLAY_PAUSE")
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.SpaceEvenly) {
+            Key(Icons.AutoMirrored.Rounded.VolumeDown, "Volume down", "VOL_DOWN", true)
+            Key(Icons.AutoMirrored.Rounded.VolumeOff, if (info.muted) "Sound on" else "Mute", "MUTE", lit = info.muted)
+            Key(Icons.AutoMirrored.Rounded.VolumeUp, "Volume up", "VOL_UP", true)
+        }
+        var text by rememberSaveable { mutableStateOf("") }
+        fun send() { if (text.isNotEmpty()) { Tv.text(text); text = "" } }
+        OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 20.dp), label = { Text("Type on the TV") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions { send() }, trailingIcon = { IconButton(::send, enabled = text.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Send, "Send") } })
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton({ Tv.key("DELETE") }, Modifier.weight(1f)) { Icon(Icons.AutoMirrored.Rounded.Backspace, null); Text("Delete", Modifier.padding(start = 8.dp)) }
+            OutlinedButton({ Tv.key("ENTER") }, Modifier.weight(1f)) { Icon(Icons.AutoMirrored.Rounded.KeyboardReturn, null); Text("Enter", Modifier.padding(start = 8.dp)) }
+        }
+        var apps by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
+        LaunchedEffect(link) { if (link == Link.ON) Tv.apps()?.let { apps = it } }
+        if (apps.isNotEmpty()) {
+            Text("Open on the TV", Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(apps, { it.first }) { (pkg, name) -> AssistChip({ Tv.launch(pkg) }, { Text(name) }) } }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun LiveView(allowed: Boolean, on: Boolean) {
+    var img by remember { mutableStateOf<ImageBitmap?>(null) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(allowed, on) {
+        if (!allowed || !on) { img = null; return@LaunchedEffect }
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val t = System.currentTimeMillis()
+                val b = Tv.picture()
+                if (b != null) BitmapFactory.decodeByteArray(b, 0, b.size)?.let { img = it.asImageBitmap() }
+                delay((350 - (System.currentTimeMillis() - t)).coerceAtLeast(if (b == null) 500 else 50))
+            }
+        }
+    }
+    Box(Modifier.padding(bottom = 8.dp).fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black), Alignment.Center) {
+        val i = img
+        if (i != null) Image(i, "The TV screen now", Modifier.fillMaxSize())
+        else if (!on) Text("Not connected", color = Color.White)
+        else if (allowed) CircularProgressIndicator()
+        else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("The TV has to allow this first.", color = Color.White)
+            Button({ Tv.askScreen() }, Modifier.padding(top = 8.dp)) { Text("Ask the TV") }
+        }
+    }
+}
+
+/** Reacts when touched, not when let go, and repeats while held like a real remote. */
+@Composable
+private fun Modifier.press(label: String, key: String, repeat: Boolean, other: (() -> Unit)? = null): Modifier {
+    val scope = rememberCoroutineScope(); val buzz = LocalHapticFeedback.current
+    val act = rememberUpdatedState(other ?: { Tv.key(key) })
+    return semantics { contentDescription = label; role = Role.Button; onClick { act.value(); true } }.pointerInput(key, repeat) {
+        awaitEachGesture {
+            awaitFirstDown()
+            buzz.performHapticFeedback(HapticFeedbackType.TextHandleMove); act.value()
+            val job: Job? = if (repeat) scope.launch { delay(450); while (true) { act.value(); delay(130) } } else null
+            try { waitForUpOrCancellation() } finally { job?.cancel() }
+        }
+    }
+}
+
+@Composable
+private fun Pad(i: ImageVector, label: String, key: String, modifier: Modifier) { Box(modifier.size(84.dp).clip(CircleShape).press(label, key, true), Alignment.Center) { Icon(i, null, Modifier.size(44.dp)) } }
+
+@Composable
+private fun Key(i: ImageVector, label: String, key: String, repeat: Boolean = false, lit: Boolean = false, other: (() -> Unit)? = null) {
+    Box(Modifier.size(88.dp, 56.dp).clip(RoundedCornerShape(28.dp)).background(if (lit) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh).press(label, key, repeat, other), Alignment.Center) { Icon(i, null) }
+}

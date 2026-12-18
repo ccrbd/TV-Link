@@ -1,0 +1,82 @@
+package com.tvlink.tv
+
+import android.app.Application
+import android.content.Context
+import android.os.SystemClock
+import java.io.File
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+const val PORT = 8770
+
+class App : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // The player has a process of its own and gets everything it needs from the main one.
+        if (File("/proc/self/cmdline").readText().trim('\u0000', ' ').endsWith(":player")) return
+        Log.init(this)
+        Playback.init(this)
+        Show.init(this)
+        Devices.init(this)
+        Queue.init(File(filesDir, "queue.json"))
+        Positions.init(File(filesDir, "positions.json"))
+        Subtitles.init(this)
+        dropTailscale()
+        Subtitles.work.execute { Subtitles.clean(Queue.subFiles()) }
+    }
+
+    /**
+     * Versions 1.3 had a Tailscale helper. Stop one still running and remove its files (it was logged out first).
+     */
+    private fun dropTailscale() {
+        val dir = File(filesDir, "tailnet")
+        if (!dir.exists()) return
+        Thread {
+            runCatching {
+                File(dir, "pid").takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull()?.let { pid ->
+                    val cmd = runCatching { File("/proc/$pid/cmdline").readText() }.getOrNull()
+                    if (cmd != null && cmd.contains("tvnet")) android.os.Process.killProcess(pid)
+                }
+                dir.deleteRecursively()
+                deleteSharedPreferences("tailnet")
+            }
+        }.start()
+    }
+}
+
+/** Small persistent event log: starts, network changes, dropped connections, playback problems. */
+object Log {
+    private var file: File? = null
+    private val fmt = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+
+    fun init(c: Context) { file = File(c.filesDir, "events.log") }
+
+    @Synchronized fun add(msg: String) {
+        android.util.Log.i("TVLink", msg)
+        val f = file ?: return
+        runCatching {
+            if (f.length() > 200_000) f.writeText(f.readLines().takeLast(500).joinToString("\n", postfix = "\n"))
+            f.appendText("${fmt.format(Date())} up=${SystemClock.elapsedRealtime() / 1000}s  $msg\n")
+        }
+    }
+
+    @Synchronized fun tail(n: Int = 200): List<String> = file?.takeIf { it.exists() }?.readLines()?.takeLast(n) ?: emptyList()
+}
+
+/** Writes a file completely or not at all, so a power cut cannot leave half of it. */
+fun File.replaceText(s: String) {
+    val tmp = File(parentFile, "$name.tmp")
+    tmp.outputStream().use { it.write(s.toByteArray()); it.fd.sync() }
+    if (!tmp.renameTo(this)) tmp.delete()
+}
+
+fun lanAddress(): String? = runCatching {
+    NetworkInterface.getNetworkInterfaces().toList()
+        .filter { it.isUp && !it.isLoopback && !it.isPointToPoint }
+        .sortedBy { if (it.name.startsWith("eth")) 0 else 1 }
+        .flatMap { it.inetAddresses.toList() }
+        .firstOrNull { it is Inet4Address && it.isSiteLocalAddress }?.hostAddress
+}.getOrNull()

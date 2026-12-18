@@ -1,0 +1,112 @@
+package com.tvlink.tv
+
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+
+class LogicTest {
+    private fun item(n: String) = Item(n, "k$n", "Title $n", 1000, "http://x/$n", "", "", "me")
+    private fun order() = Queue.json().getJSONArray("items").let { a -> (0 until a.length()).joinToString("") { a.getJSONObject(it).getString("id") } }
+    private val cur get() = Queue.current()?.id
+
+    @Before fun clean() { Queue.init(null); Positions.init(null) }
+
+    @Test fun addingKeepsTheRestOfTheQueue() {
+        Queue.add(listOf(item("a"), item("b")), "now"); assertEquals("a", cur)
+        Queue.add(listOf(item("c")), "end"); Queue.add(listOf(item("d")), "next"); assertEquals("adbc", order()); assertEquals("a", cur)
+        Queue.add(listOf(item("e")), "now"); assertEquals("aedbc", order()); assertEquals("e", cur)
+    }
+    @Test fun stepsStopAtBothEnds() {
+        Queue.add(listOf(item("a"), item("b")), "now")
+        assertFalse(Queue.step(-1)); assertTrue(Queue.step(1)); assertFalse(Queue.step(1)); assertEquals("b", cur)
+    }
+    @Test fun movingKeepsTheCurrentVideo() {
+        Queue.add(listOf(item("a"), item("b"), item("c"), item("d")), "now"); Queue.jump("b")
+        assertTrue(Queue.move("d", "a")); assertEquals("dabc", order()); assertEquals("b", cur)
+        assertTrue(Queue.move("d", "")); assertEquals("abcd", order())
+        assertTrue(Queue.move("a", "d")); assertEquals("bcad", order())
+        assertFalse(Queue.move("a", "a")); assertFalse(Queue.move("x", "a")); assertFalse(Queue.move("a", "x")); assertEquals("bcad", order())
+    }
+    @Test fun removingTheCurrentGoesToTheNext() {
+        Queue.add(listOf(item("a"), item("b"), item("c"), item("d")), "now"); Queue.jump("b")
+        assertFalse(Queue.remove(setOf("a"))); assertEquals("b", cur)
+        assertTrue(Queue.remove(setOf("b", "c"))); assertEquals("d", cur); assertEquals("d", order())
+        assertTrue(Queue.remove(setOf("d"))); assertNull(cur)
+        assertFalse(Queue.remove(setOf("zz")))
+    }
+    @Test fun playedVideosAreTrimmedAndSizeIsLimited() {
+        Queue.add((1..100).map { item("i$it") }, "now"); Queue.jump("i90"); assertEquals("i90", cur)
+        assertEquals(41, Queue.json().getJSONArray("items").length())
+        assertEquals(959, Queue.add((1..1500).map { item("n$it") }, "end")); assertEquals(0, Queue.add(listOf(item("z")), "end"))
+    }
+    @Test fun queueAndPositionsSurviveARestart() {
+        val d = createTempDir(); val q = File(d, "q.json"); val p = File(d, "p.json")
+        Queue.init(q); Positions.init(p); Queue.add(listOf(item("a"), item("b")), "now"); Queue.jump("b"); Positions.put("kb", 90_000, 600_000)
+        Thread.sleep(500); Queue.init(q); Positions.init(p)
+        assertEquals("ab", order()); assertEquals("b", cur); assertEquals(87_000, Positions.resume("kb"))
+        q.writeText("{broken"); Queue.init(q); assertEquals("", order()); d.deleteRecursively()
+    }
+    @Test fun resumeSkipsTheStartAndTheEnd() {
+        Positions.put("a", 10_000, 600_000); assertEquals(0, Positions.resume("a"))
+        Positions.put("a", 595_000, 600_000); assertEquals(0, Positions.resume("a"))
+        Positions.put("a", 300_000, 0); assertEquals(297_000, Positions.resume("a")); assertEquals(0, Positions.resume("none"))
+        repeat(600) { Positions.put("x$it", 50_000, 100_000) }; assertEquals(500, Positions.json().length()); assertEquals(0, Positions.resume("a"))
+    }
+    @Test fun aLostPhoneIsWaitedFor() {
+        val r = Recovery(true); var t = 1000L
+        repeat(50) { assertTrue(r.next(Probe.UNREACHABLE, 5000, t) is Recovery.Step.Wait); t += 5000 }
+        assertTrue(r.next(Probe.OK, 5000, t) is Recovery.Step.Again)
+        assertTrue(r.next(Probe.UNREACHABLE, 5000, t + 31 * 60_000) is Recovery.Step.GiveUp)
+    }
+    @Test fun aBrokenVideoIsNotRetriedForever() {
+        val r = Recovery(false)
+        assertFalse((r.next(Probe.OK, 0, 1) as Recovery.Step.Again).software); assertTrue((r.next(Probe.OK, 0, 2) as Recovery.Step.Again).software)
+        assertTrue(r.next(Probe.OK, 0, 3) is Recovery.Step.GiveUp)
+        val s = Recovery(false); repeat(2) { s.next(Probe.OK, 600_000, 1) }; assertSame(Recovery.Step.Ended, s.next(Probe.OK, 600_000, 3))
+    }
+    @Test fun progressStartsTheCountAgain() {
+        val r = Recovery(true); for (i in 1..20L) assertTrue(r.next(Probe.OK, i * 10_000, i) is Recovery.Step.Again)
+    }
+    @Test fun probeReadsTheAnswer() {
+        assertEquals(Probe.GONE, Probe.of(404, null)); assertEquals(Probe.REFUSED, Probe.of(403, null)); assertEquals(Probe.UNREACHABLE, Probe.of(503, null))
+        assertEquals(Probe.WEBPAGE, Probe.of(200, "text/html; charset=utf-8")); assertEquals(Probe.OK, Probe.of(206, "video/mp4")); assertEquals(Probe.OK, Probe.of(200, null))
+    }
+    @Test fun subtitleText() {
+        assertTrue(Subtitles.looksLikeText("1\n00:00:01,000 --> 00:00:02,000\nHello\n".toByteArray()))
+        assertTrue(Subtitles.looksLikeText("\uFEFF1\n00:00:01,000 --> 00:00:02,000\nআমি\n".toByteArray()))
+        assertFalse(Subtitles.looksLikeText("<!DOCTYPE html><html>".toByteArray()))
+        assertFalse(Subtitles.looksLikeText(byteArrayOf(80, 75, 3, 4, 0, 0, 0, 0, 1, 2)))
+        assertFalse(Subtitles.looksLikeText(ByteArray(100)))
+    }
+    @Test fun subtitleFormats() {
+        val srt = "1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Hello</i>\r\nthere\r\n\r\n2\r\n00:00:03,000 --> 00:00:04,000\r\n{\\an8}আমি\r\n"
+        val a = SubText.parse(srt.toByteArray(), "srt")
+        assertEquals(2, a.size); assertEquals(1000L, a[0].start); assertEquals(2500L, a[0].end); assertEquals("<i>Hello</i>\nthere", a[0].text); assertEquals("আমি", a[1].text)
+        assertEquals("<i>Hello</i>\nthere", SubText.at(a, 1500)); assertEquals("", SubText.at(a, 2700)); assertEquals("", SubText.at(a, 999))
+
+        val vtt = "WEBVTT\n\nNOTE hi\n\nintro\n00:01.200 --> 00:02.000 line:90%\n<v Bob>Hi <c.yellow>you</c>\n\n01:00:00.000 --> 01:00:01.000\nLate"
+        val b = SubText.parse(vtt.toByteArray(), "vtt")
+        assertEquals(2, b.size); assertEquals(1200L, b[0].start); assertEquals("Hi you", b[0].text); assertEquals(3_600_000L, b[1].start)
+
+        val ass = "[Script Info]\nTitle: x\n\n[V4+ Styles]\nFormat: Name, Fontname\nStyle: Default,Arial\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n" +
+            "Dialogue: 0,0:00:05.10,0:00:07.00,Default,,0,0,0,,{\\i1}Odd, comma{\\i0}\\Nnext\n"
+        val c = SubText.parse(ass.toByteArray(), "ass")
+        assertEquals(1, c.size); assertEquals(5100L, c[0].start); assertEquals("<i>Odd, comma</i>\nnext", c[0].text)
+
+        val dvd = "{1}{1}25.000\n{25}{50}One|Two\n{75}{100}{y:i}Three"
+        val d = SubText.parse(dvd.toByteArray(), "sub")
+        assertEquals(2, d.size); assertEquals(1000L, d[0].start); assertEquals(2000L, d[0].end); assertEquals("One\nTwo", d[0].text); assertEquals("Three", d[1].text)
+
+        // Old Western files, and UTF-16 files
+        val latin = "1\n00:00:01,000 --> 00:00:02,000\nCafé\n".toByteArray(Charsets.ISO_8859_1)
+        assertEquals("Café", SubText.parse(latin, "srt")[0].text)
+        val wide = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + "1\n00:00:01,000 --> 00:00:02,000\nWide\n".toByteArray(Charsets.UTF_16LE)
+        assertEquals("Wide", SubText.parse(wide, "srt")[0].text)
+
+        // Two lines at the same time are both shown
+        val two = SubText.parse("1\n00:00:01,000 --> 00:00:05,000\nA\n\n2\n00:00:02,000 --> 00:00:03,000\nB\n", "srt")
+        assertEquals("A\nB", SubText.at(two, 2500))
+    }
+}

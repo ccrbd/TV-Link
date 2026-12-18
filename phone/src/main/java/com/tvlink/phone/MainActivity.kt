@@ -1,0 +1,310 @@
+package com.tvlink.phone
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.AddLink
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.SettingsRemote
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+
+/** Something to play that is not from the list: a link, or a video another app shared. */
+class Offer(val title: String, val url: String = "", val path: String = "")
+
+class MainActivity : ComponentActivity() {
+    companion object { val offer = MutableStateFlow<Offer?>(null) }
+
+    private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Library.load(this) }
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        enableEdgeToEdge()
+        setContent { AppTheme { Root(::askVideos) } }
+        if (b == null) take(intent)
+        val want = buildList {
+            if (!Library.allowed(this@MainActivity)) addAll(Library.permissions())
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filter { checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (b == null && want.isNotEmpty()) ask.launch(want.toTypedArray())
+    }
+
+    private fun askVideos() {
+        val never = !Library.allowed(this) && Library.permissions().none { shouldShowRequestPermissionRationale(it) } && getPreferences(0).getBoolean("asked", false)
+        getPreferences(0).edit().putBoolean("asked", true).apply()
+        if (never) startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) else ask.launch(Library.permissions())
+    }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); take(i) }
+
+    private fun take(i: Intent?) {
+        val stream = @Suppress("DEPRECATION") i?.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+        val uri = if (i?.action == Intent.ACTION_VIEW) i.data else if (i?.action == Intent.ACTION_SEND) stream else return
+        offer.value = when {
+            uri?.scheme == "content" -> Offer(FileServer.nameOf(this, uri), path = FileServer.share(uri))
+            uri != null -> link(uri.toString())
+            else -> link(i?.getStringExtra(Intent.EXTRA_TEXT).orEmpty())
+        } ?: run { Tv.messages.tryEmit("There is no video or link in that"); null }
+    }
+
+    override fun onStart() { super.onStart(); LinkService.visible.value = true; Library.load(this); if (Tv.paired.value) LinkService.start(this) }
+    override fun onStop() { LinkService.visible.value = false; super.onStop() }
+
+    /** The phone's volume buttons change the TV's volume. */
+    @SuppressLint("RestrictedApi")
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        val k = when (e.keyCode) { KeyEvent.KEYCODE_VOLUME_UP -> "VOL_UP"; KeyEvent.KEYCODE_VOLUME_DOWN -> "VOL_DOWN"; else -> return super.dispatchKeyEvent(e) }
+        if (Tv.link.value != Link.ON) return super.dispatchKeyEvent(e)
+        if (e.action == KeyEvent.ACTION_DOWN) Tv.key(k)
+        return true
+    }
+}
+
+fun link(text: String): Offer? = Regex("(https?|rtsp|rtmp)://\\S+", RegexOption.IGNORE_CASE).find(text)?.value?.let { Offer(Uri.parse(it).lastPathSegment ?: it, url = it) }
+
+@Composable
+fun AppTheme(content: @Composable () -> Unit) {
+    val dark = darkColorScheme(
+        primary = Color(0xFF5EC8A8), onPrimary = Color(0xFF00382A), primaryContainer = Color(0xFF12483A), onPrimaryContainer = Color(0xFFB5F0DB),
+        secondary = Color(0xFFA9CDC0), onSecondary = Color(0xFF12352B), secondaryContainer = Color(0xFF1F3D38), onSecondaryContainer = Color(0xFFCBE9DE),
+        background = Color(0xFF0C181A), onBackground = Color(0xFFE0E9E7), surface = Color(0xFF0C181A), onSurface = Color(0xFFE0E9E7),
+        surfaceVariant = Color(0xFF1D2D2F), onSurfaceVariant = Color(0xFFA3B5B3), outline = Color(0xFF5E7371), outlineVariant = Color(0xFF2A3B3D),
+        inverseSurface = Color(0xFFD5E5E1), inverseOnSurface = Color(0xFF152022), inversePrimary = Color(0xFF0B6B53),
+        surfaceContainerLowest = Color(0xFF081214), surfaceContainerLow = Color(0xFF101E20), surfaceContainer = Color(0xFF142426), surfaceContainerHigh = Color(0xFF1B2C2E), surfaceContainerHighest = Color(0xFF233638),
+    )
+    val light = lightColorScheme(
+        primary = Color(0xFF0B6B53), onPrimary = Color.White, primaryContainer = Color(0xFFBDEEDC), onPrimaryContainer = Color(0xFF00382A),
+        secondary = Color(0xFF3F6457), onSecondary = Color.White, secondaryContainer = Color(0xFFCFE8DE), onSecondaryContainer = Color(0xFF12352B),
+        background = Color(0xFFF6FAF9), onBackground = Color(0xFF152022), surface = Color(0xFFF6FAF9), onSurface = Color(0xFF152022),
+        surfaceVariant = Color(0xFFDFE8E6), onSurfaceVariant = Color(0xFF4A5B59), outline = Color(0xFF7A8C8A), outlineVariant = Color(0xFFCAD6D4),
+        inverseSurface = Color(0xFF22322F), inverseOnSurface = Color(0xFFE8F1EF), inversePrimary = Color(0xFF5EC8A8),
+        surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF0F5F4), surfaceContainer = Color(0xFFEAF1EF), surfaceContainerHigh = Color(0xFFE4ECEA), surfaceContainerHighest = Color(0xFFDDE7E5),
+    )
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) dark else light) { Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content) }
+}
+
+@Composable
+private fun Root(askVideos: () -> Unit) {
+    val paired by Tv.paired.collectAsState()
+    if (paired) Main(askVideos) else PairScreen()
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Main(askVideos: () -> Unit) {
+    val c = LocalContext.current
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var big by rememberSaveable { mutableStateOf(false) }
+    var paste by remember { mutableStateOf(false) }
+    var forget by remember { mutableStateOf(false) }
+    val player by Tv.player.collectAsState(); val queue by Tv.queue.collectAsState()
+    val link by Tv.link.collectAsState(); val name by Tv.name.collectAsState(); val info by Tv.info.collectAsState(); val show by Tv.show.collectAsState()
+    val offer by MainActivity.offer.collectAsState()
+    val snack = remember { SnackbarHostState() }
+    LaunchedEffect(Unit) { Tv.messages.collectLatest { snack.showSnackbar(it) } }
+    LaunchedEffect(Unit) { LinkService.start(c) }
+
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            topBar = {
+                TopAppBar(title = {
+                    Column {
+                        Text(listOf("Videos", "Photos", "Music", "Queue", "Remote")[tab])
+                        Text(if (link == Link.ON) "Connected to $name" else "Looking for $name…", style = MaterialTheme.typography.bodySmall,
+                            color = if (link == Link.ON) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }, actions = {
+                    IconButton({ paste = true }) { Icon(Icons.Rounded.AddLink, "Play a link") }
+                    var menu by remember { mutableStateOf(false) }
+                    Box {
+                        IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
+                        DropdownMenu(menu, { menu = false }) {
+                            if (!unlimited(c)) DropdownMenuItem({ Text("Keep running in the background") }, { menu = false; askUnlimited(c) })
+                            DropdownMenuItem({ Text("Use another TV") }, { menu = false; forget = true })
+                            DropdownMenuItem({ Text("App ${BuildConfig.VERSION_NAME}, TV ${info.version.ifEmpty { "?" }}") }, {}, enabled = false)
+                        }
+                    }
+                })
+            },
+            bottomBar = {
+                Column {
+                    if (show.on) { if (show.music) MusicBar(show) else ShowBar(show) }
+                    if (player.on) MiniPlayer(player) { big = true }
+                    NavigationBar {
+                        NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Rounded.VideoLibrary, null) }, label = { Text("Videos") })
+                        val left = (queue.items.size - queue.index - 1).coerceAtLeast(0)
+                        NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Rounded.PhotoLibrary, null) }, label = { Text("Photos") })
+                        NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Rounded.LibraryMusic, null) }, label = { Text("Music") })
+                        NavigationBarItem(tab == 3, { tab = 3 }, { BadgedBox({ if (left > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text("$left") } }) { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) } }, label = { Text("Queue") })
+                        NavigationBarItem(tab == 4, { tab = 4 }, { Icon(Icons.Rounded.SettingsRemote, null) }, label = { Text("Remote") })
+                    }
+                }
+            },
+            snackbarHost = { SnackbarHost(snack) },
+        ) { pad ->
+            Box(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize()) {
+                BackHandler(tab != 0 && !big) { tab = 0 }
+                when (tab) { 0 -> VideosScreen(askVideos); 1 -> PhotosScreen(); 2 -> MusicScreen(); 3 -> QueueScreen { tab = 0 }; else -> RemoteScreen() }
+            }
+        }
+        AnimatedVisibility(big && player.on, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+            BackHandler { big = false }
+            PlayerScreen(player) { big = false }
+        }
+    }
+    LaunchedEffect(player.on) { if (!player.on) { delay(400); if (!Tv.player.value.on) big = false } }
+    if (paste) PasteDialog { paste = false }
+    offer?.let { o -> OfferDialog(o) { MainActivity.offer.value = null } }
+    if (forget) AlertDialog({ forget = false }, title = { Text("Use another TV?") }, text = { Text("This phone forgets $name. To use it again, enter a new code from the TV.") },
+        confirmButton = { TextButton({ forget = false; Tv.forget() }) { Text("Forget $name") } }, dismissButton = { TextButton({ forget = false }) { Text("Cancel") } })
+}
+
+fun unlimited(c: android.content.Context) = c.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(c.packageName)
+@SuppressLint("BatteryLife") // installed by hand, not from a store; without it many phones cut the video when the screen goes off
+fun askUnlimited(c: android.content.Context) { runCatching { c.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${c.packageName}"))) } }
+
+@Composable
+private fun PasteDialog(close: () -> Unit) {
+    @Suppress("DEPRECATION") val clip = LocalClipboardManager.current
+    var text by rememberSaveable { mutableStateOf("") }
+    val ok = link(text)
+    AlertDialog(close, title = { Text("Play a link") }, text = {
+        Column {
+            OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("https://…") }, maxLines = 4, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                supportingText = { Text("A direct address of a video file or stream") }, isError = text.isNotBlank() && ok == null)
+            TextButton({ text = clip.getText()?.text.orEmpty() }) { Text("Paste") }
+        }
+    }, confirmButton = { TextButton({ Tv.addLink(ok!!.url, "now"); close() }, enabled = ok != null) { Text("Play now") } },
+        dismissButton = { TextButton({ Tv.addLink(ok!!.url, "end"); close() }, enabled = ok != null) { Text("Add to queue") } })
+}
+
+@Composable
+private fun OfferDialog(o: Offer, close: () -> Unit) {
+    fun go(at: String) { if (o.path.isNotEmpty()) Tv.addShared(o.path, o.title, at) else Tv.addLink(o.url, at); close() }
+    val link by Tv.link.collectAsState()
+    AlertDialog(close, title = { Text("Play on ${Tv.name.value}") }, text = { Column { Text(o.title, maxLines = 4, overflow = TextOverflow.Ellipsis); if (link != Link.ON) Text("Connecting to the TV…", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) } },
+        confirmButton = { TextButton({ go("now") }, enabled = link == Link.ON) { Text("Play now") } }, dismissButton = { TextButton({ go("end") }, enabled = link == Link.ON) { Text("Add to queue") } })
+}
+
+@Composable
+private fun PairScreen() {
+    val found by Tv.found.collectAsState()
+    var chosen by remember { mutableStateOf<FoundTv?>(null) }
+    var address by rememberSaveable { mutableStateOf("") }
+    var manual by rememberSaveable { mutableStateOf(false) }
+    var code by rememberSaveable { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    androidx.compose.runtime.DisposableEffect(Unit) { Tv.discover(true); onDispose { Tv.discover(false) } }
+    LaunchedEffect(code, chosen) {
+        val t = chosen
+        if (code.length == 6 && t != null) { busy = true; error = Tv.pair(t, code).orEmpty(); busy = false; if (error.isNotEmpty()) code = "" }
+    }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    BackHandler(chosen != null) { chosen = null; code = ""; error = "" }
+    Column(Modifier.fillMaxSize().padding(24.dp).imePadding(), verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center) {
+        val t = chosen
+        if (t == null) {
+            Text("Find your TV", style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(8.dp))
+            Text("Turn the TV on, open TV Link on it, and connect this phone to the same Wi-Fi.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            for (f in found) Button({ chosen = f; error = "" }, Modifier.fillMaxWidth().padding(bottom = 8.dp).height(56.dp)) { Text("${f.name}  ·  ${f.host}") }
+            if (found.isEmpty()) Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp); Spacer(Modifier.width(12.dp)); Text("Searching…") }
+            Spacer(Modifier.height(16.dp))
+            if (!manual) TextButton({ manual = true }) { Text("Enter the address instead") }
+            else {
+                OutlinedTextField(address, { address = it }, Modifier.fillMaxWidth(), label = { Text("Address shown on the TV") }, placeholder = { Text("192.168.0.20:8770") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                Button({ busy = true; error = ""; scope.launch { val f = Tv.at(address); busy = false; if (f != null) chosen = f else error = "No TV Link at that address" } }, Modifier.padding(top = 8.dp), enabled = address.isNotBlank() && !busy) { Text("Connect") }
+            }
+        } else {
+            Text("Enter the code", style = MaterialTheme.typography.headlineMedium)
+            Spacer(Modifier.height(8.dp))
+            Text("${t.name} shows a 6-digit code in TV Link.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.height(24.dp))
+            val focus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { focus.requestFocus() }
+            OutlinedTextField(code, { v -> code = v.filter { it.isDigit() }.take(6) }, Modifier.fillMaxWidth().focusRequester(focus), readOnly = busy, singleLine = true, label = { Text("Code") },
+                textStyle = MaterialTheme.typography.headlineMedium.copy(letterSpacing = androidx.compose.ui.unit.TextUnit(8f, androidx.compose.ui.unit.TextUnitType.Sp)), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+            TextButton({ chosen = null; code = ""; error = "" }, Modifier.padding(top = 8.dp)) { Text("Choose another TV") }
+        }
+        if (error.isNotEmpty()) Text(error, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error)
+    }
+}
