@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Movie
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Star
@@ -105,6 +106,7 @@ private fun FilesPane() {
     fun change(o: JSONObject) = scope.launch {
         val r = Tv.lib("/api/lib", o)
         if (r == null) Tv.messages.tryEmit("The TV did not answer") else { home = r; r.optString("error").takeIf { it.isNotEmpty() }?.let { Tv.messages.tryEmit(it) } }
+        if (o.optString("op") == "tmdb") { Meta.clear(); if (r?.optString("error").isNullOrEmpty() && r != null) Tv.messages.tryEmit(if (r.optBoolean("tmdb")) "Posters and details are on" else "Posters and details are off") }
         tick++
     }
     if (stack.isNotEmpty()) { Folder(stack.last(), { stack = stack + it }, { stack = stack.dropLast(1) }, ::change); return }
@@ -147,6 +149,12 @@ private fun FilesPane() {
                 Box(Modifier.weight(1f)) { Header("Servers") }
                 TextButton({ adding = true }, Modifier.padding(end = 8.dp)) { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)); Text("Add", Modifier.padding(start = 4.dp)) }
             }
+        }
+        item("tmdb") {
+            var ask by remember { mutableStateOf(false) }
+            val on = h.optBoolean("tmdb")
+            Line(Icons.Rounded.Movie, if (on) "Posters and details: on" else "Show posters, story and rating", if (on) "From TMDB. Tap to change the key" else "Needs a free TMDB key", { ask = true }) {}
+            if (ask) KeyDialog(on) { k -> ask = false; if (k != null) change(JSONObject().put("op", "tmdb").put("key", k)) }
         }
         if (servers.isEmpty()) item("sn") { Text("Add the address of a file server, such as your internet provider's.", Modifier.padding(16.dp, 0.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
         items(servers, { "s" + it.getString("url") }) { s ->
@@ -210,6 +218,7 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: 
     var q by rememberSaveable(url) { mutableStateOf("") }
     var newest by remember { mutableStateOf(prefs.getBoolean("libNewest", false)) }
     val places by Tv.places.collectAsState()
+    val meta by produceState(Meta.cached(url), url) { if (value == null) value = Meta.get(url) }
     LaunchedEffect(url, tick) {
         val r = Tv.lib(lsPath(url, fresh)); fresh = false
         if (r == null) failed = "The TV did not answer" else if (r.has("error")) failed = r.getString("error") else { data = r; failed = "" }
@@ -258,14 +267,16 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: 
         val list = rememberLazyListState()
         Box(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
+                meta?.takeIf { it.has("title") && q.isEmpty() }?.let { m -> item("about") { About(m) } }
                 if (shown.isEmpty()) item("none") { Text(if (all.isEmpty()) "This folder is empty" else "Nothing found", Modifier.fillMaxWidth().padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(shown, { it.getString("url") }) { e ->
                     val u = e.getString("url")
                     if (e.optBoolean("dir")) {
                         val st = stats(e); val done = st.startsWith("All")
-                        Line(if (done) Icons.Rounded.CheckCircle else Icons.Rounded.Folder, e.getString("name"), listOf(st, e.optString("date").take(10)).filter { it.isNotEmpty() }.joinToString(" · "), { open(u) }) {
+                        val m = if (Meta.likely(e.getString("name"), u)) produceState(Meta.cached(u), u) { if (value == null) value = Meta.get(u) }.value else null
+                        if (m?.optString("poster").isNullOrEmpty()) Line(if (done) Icons.Rounded.CheckCircle else Icons.Rounded.Folder, e.getString("name"), listOf(st, e.optString("date").take(10)).filter { it.isNotEmpty() }.joinToString(" · "), { open(u) }) {
                             if (e.optBoolean("fav")) Icon(Icons.Rounded.Star, "Favourite", Modifier.padding(12.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
-                        }
+                        } else PosterRow(e.getString("name"), m!!, st, done, e.optBoolean("fav")) { open(u) }
                     } else {
                         val p = places[u]?.takeIf { it.len > 0 && it.pos > 0 }
                         val watched = e.optBoolean("watched") || p?.done == true
@@ -274,13 +285,15 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: 
                         fun play(at: String) = Tv.playFiles((if (at == "now") videos.drop(from).take(50) else listOf(e)).map { playItem(it, fileTitle(it.getString("url"))) }, at)
                         Box {
                             Row(Modifier.fillMaxWidth().combinedClickable(onClick = { play("now") }, onLongClick = { menu = true }).padding(16.dp, 8.dp, 4.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(56.dp, 40.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                                val ep = meta?.optJSONObject("episodes")?.optJSONObject(EP.find(e.getString("name").replace(EXT, ""))?.groupValues?.get(2)?.uppercase()?.take(6) ?: "")
+                                Box(Modifier.size(if (ep != null) 96.dp else 56.dp, if (ep != null) 54.dp else 40.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+                                    ep?.optString("still")?.takeIf { it.isNotEmpty() }?.let { Pic(it, 300, Modifier.fillMaxSize(), ContentScale.Crop) }
                                     Icon(if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.PlayArrow, if (watched) "Watched" else null, Modifier.align(Alignment.Center),
                                         tint = if (watched) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                                     if (!watched) Progress(p, Modifier.align(Alignment.BottomStart))
                                 }
                                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                                    Text(episodeName(e.getString("name")), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                    Text(ep?.optString("name")?.takeIf { it.isNotEmpty() }?.let { "${episodeName(e.getString("name")).substringBefore(" · ")} · $it" } ?: episodeName(e.getString("name")), style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                                         color = if (watched) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
                                     Text(listOfNotNull(
                                         p?.takeIf { !watched }?.let { "${clock(it.len - it.pos)} left" },
@@ -456,11 +469,11 @@ private object Logos {
     private val cache = LruCache<String, ImageBitmap>(200)
     private val http = OkHttpClient.Builder().connectTimeout(5, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
     fun cached(u: String): ImageBitmap? = cache.get(u)
-    suspend fun get(u: String): ImageBitmap? = withContext(Dispatchers.IO) {
+    suspend fun get(u: String, px: Int = 96): ImageBitmap? = withContext(Dispatchers.IO) {
         cache.get(u) ?: runCatching {
             val b = http.newCall(Request.Builder().url(u).build()).execute().use { r -> if (!r.isSuccessful) null else r.body?.bytes()?.takeIf { it.size < 3_000_000 } } ?: return@runCatching null
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeByteArray(b, 0, b.size, o)
-            var s = 1; while (o.outWidth / (s * 2) >= 96 && o.outHeight / (s * 2) >= 96) s *= 2
+            var s = 1; while (o.outWidth / (s * 2) >= px && o.outHeight / (s * 2) >= px) s *= 2
             BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = s })?.asImageBitmap()?.also { cache.put(u, it) }
         }.getOrNull()
     }
@@ -473,4 +486,76 @@ private fun Logo(u: String, name: String) {
         img?.let { Image(it, null, Modifier.fillMaxSize().padding(3.dp), contentScale = ContentScale.Fit) }
             ?: Text(name.take(2).uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** TMDB details of library folders, asked of the TV, kept while the app runs. */
+private object Meta {
+    private val cache = LruCache<String, JSONObject>(400)
+    fun cached(u: String): JSONObject? = cache.get(u)
+    fun clear() = cache.evictAll()
+    suspend fun get(u: String): JSONObject? = Tv.lib("/api/meta?u=" + Uri.encode(u))?.also { cache.put(u, it) }
+    private val YEAR = Regex("\\((19|20)\\d{2}\\)")
+    private val SEASON = Regex("^(season|series|s)\\s*\\d", RegexOption.IGNORE_CASE)
+    /** Only folders that look like a movie, a series or a season are asked about. */
+    fun likely(name: String, url: String) = YEAR.containsMatchIn(name) || url.contains("tmdb-", true) || SEASON.containsMatchIn(name)
+}
+
+@Composable
+private fun Pic(u: String, px: Int, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
+    val img by produceState(Logos.cached(u), u) { if (value == null && u.startsWith("http")) value = Logos.get(u, px) }
+    img?.let { Image(it, null, modifier, contentScale = scale) }
+}
+
+private fun JSONObject.facts() = listOfNotNull(
+    optString("year").takeIf { it.isNotEmpty() },
+    optDouble("rating", 0.0).takeIf { it > 0 }?.let { "★ %.1f".format(it) },
+    optInt("minutes").takeIf { it > 0 }?.let { "${it / 60}h ${it % 60}m".removePrefix("0h ") },
+    optInt("seasons").takeIf { it > 0 && !has("season") }?.let { "$it season${if (it == 1) "" else "s"}" },
+).joinToString(" · ")
+
+@Composable
+private fun PosterRow(name: String, m: JSONObject, stats: String, done: Boolean, fav: Boolean, tap: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = tap).padding(16.dp, 6.dp, 8.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp, 72.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+            Pic(m.optString("poster"), 160, Modifier.fillMaxSize())
+            if (done) Icon(Icons.Rounded.CheckCircle, "All watched", Modifier.align(Alignment.TopEnd).padding(2.dp).size(18.dp).clip(RoundedCornerShape(9.dp)).background(Color(0x99000000)), tint = MaterialTheme.colorScheme.primary)
+        }
+        Column(Modifier.padding(start = 14.dp).weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOf(m.facts(), m.optJSONArray("genres").let { g -> if (g == null) "" else (0 until minOf(g.length(), 2)).joinToString(", ") { g.getString(it) } }).filter { it.isNotEmpty() }.joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (stats.isNotEmpty()) Text(stats, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, maxLines = 1)
+        }
+        if (fav) Icon(Icons.Rounded.Star, "Favourite", Modifier.padding(4.dp).size(18.dp), tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** The top of a series', season's or movie's folder: poster, facts and story. */
+@Composable
+private fun About(m: JSONObject) {
+    var more by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().clickable { more = !more }.padding(16.dp, 4.dp, 16.dp, 12.dp)) {
+        if (m.optString("poster").isNotEmpty()) Box(Modifier.size(96.dp, 144.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
+            Pic(m.optString("poster"), 300, Modifier.fillMaxSize())
+        }
+        Column(Modifier.padding(start = 14.dp).weight(1f)) {
+            Text(m.optString("title") + if (m.has("season")) " · Season ${m.optInt("season")}" else "", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(m.facts(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            m.optJSONArray("genres")?.takeIf { it.length() > 0 }?.let { g -> Text((0 until g.length()).joinToString(", ") { g.getString(it) }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            Text(m.optString("overview"), Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, maxLines = if (more) 30 else 5, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun KeyDialog(on: Boolean, done: (String?) -> Unit) {
+    var k by rememberSaveable { mutableStateOf("") }
+    AlertDialog({ done(null) }, title = { Text("Posters and details") }, text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Posters, story, rating and episode names come from TMDB (themoviedb.org). Make a free account there, then in Settings, API, copy the API key (or the read access token) here. It is kept on the TV.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedTextField(k, { k = it.trim() }, Modifier.fillMaxWidth(), placeholder = { Text("TMDB API key") }, singleLine = true)
+        }
+    }, confirmButton = { TextButton({ done(k) }, enabled = k.length >= 16) { Text("Save") } },
+        dismissButton = { Row { if (on) TextButton({ done("") }) { Text("Turn off") }; TextButton({ done(null) }) { Text("Cancel") } } })
 }

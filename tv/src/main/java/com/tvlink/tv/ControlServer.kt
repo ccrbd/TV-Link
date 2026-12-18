@@ -91,7 +91,11 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
         if (Devices.find(s.headers["x-token"]) == null) return json(NanoHTTPD.Response.Status.UNAUTHORIZED, JSONObject().put("error", "not paired"))
         if (s.method == NanoHTTPD.Method.POST) return when (s.uri) {
             "/api/update" -> json(JSONObject().put("result", Updater.install(c, s.inputStream, length(s))))
-            "/api/lib" -> { val e = Lib.change(body(s)); json(Lib.home().put("error", e)) }
+            "/api/lib" -> {
+                val b = body(s)
+                val e = if (b.optString("op") == "tmdb") Tmdb.setKey(b.optString("key")) else Lib.change(b)
+                json(Lib.home().put("tmdb", Tmdb.on).put("error", e))
+            }
             else -> json(NanoHTTPD.Response.Status.NOT_FOUND, JSONObject().put("error", "not found"))
         }
         return when (s.uri) {
@@ -101,7 +105,8 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
                 else NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, "image/jpeg", jpg.inputStream(), jpg.size.toLong()).apply { addHeader("Cache-Control", "no-store") }
             }
             "/api/apps" -> json(JSONObject().put("apps", apps()))
-            "/api/lib" -> json(Lib.home())
+            "/api/lib" -> json(Lib.home().put("tmdb", Tmdb.on))
+            "/api/meta" -> json(Tmdb.meta(s.parameters["u"]?.firstOrNull() ?: ""))
             "/api/ls" -> json(Lib.list(s.parameters["u"]?.firstOrNull() ?: "", s.parameters["r"] != null))
             "/api/ch" -> json(Lib.channels(s.parameters["l"]?.firstOrNull() ?: "", s.parameters["r"] != null))
             "/api/log" -> json(JSONObject().put("log", JSONArray(Log.tail())))

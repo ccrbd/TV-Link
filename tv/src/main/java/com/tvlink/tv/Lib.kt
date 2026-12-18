@@ -131,7 +131,7 @@ object Lib {
         disk.execute { synchronized(this) { if (key !in watched) { seen(key, true); save() } } }
     }
 
-    private fun parent(url: String) = url.trimEnd('/').substringBeforeLast('/') + "/"
+    fun parent(url: String) = url.trimEnd('/').substringBeforeLast('/') + "/"
 
     // ---- folders on a file server ----
 
@@ -170,7 +170,7 @@ object Lib {
         }
     }
 
-    private fun name(u: String) = runCatching { URLDecoder.decode(u.trimEnd('/').substringAfterLast('/').replace("+", "%2B"), "UTF-8") }.getOrDefault(u.trimEnd('/').substringAfterLast('/'))
+    fun name(u: String) = runCatching { URLDecoder.decode(u.trimEnd('/').substringAfterLast('/').replace("+", "%2B"), "UTF-8") }.getOrDefault(u.trimEnd('/').substringAfterLast('/'))
     /** A season's folder says its series too: "The Orville (2017) · Season 01". */
     private fun title(dir: String): String {
         val n = clean(name(dir))
@@ -180,20 +180,27 @@ object Lib {
     /** "The Orville (2017) [tmdb-71738]" shows as "The Orville (2017)". */
     fun clean(s: String) = s.replace(Regex("\\s*\\[(tmdb|imdb|tvdb)[^]]*]", RegexOption.IGNORE_CASE), "").trim().ifEmpty { s }
 
-    private val ROW = Regex("<tr[^>]*>(.*?)</tr>", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
-    private val LINK = Regex("<a\\s[^>]*?href\\s*=\\s*[\"']([^\"']+)[\"'][^>]*>(.*?)</a>(.{0,200})", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE))
     private val DATE = Regex("(\\d{4}-\\d{2}-\\d{2}[ T]\\d{2}:\\d{2})|(\\d{2}-[A-Za-z]{3}-\\d{4} \\d{2}:\\d{2})")
-    private val TAG = Regex("<[^>]+>")
     private val SIZE = Regex("(?<![\\w.])(\\d+(?:\\.\\d+)?)\\s*([KMGT]i?B?|B)(?![\\w])", RegexOption.IGNORE_CASE)
 
+    /**
+     * Finds the links in a folder page by plain scanning, not one big pattern: a large folder (1300 series in one
+     * line of 380 KB) crashed this TV's pattern matcher. The text after each link gives its date and size.
+     */
     private fun parse(dir: String, html: String): List<JSONObject> {
         val base = URI(dir)
-        val chunks = ROW.findAll(html).map { it.groupValues[1] }.toList().ifEmpty { html.split('\n') }
         val seen = HashSet<String>(); val out = ArrayList<JSONObject>()
-        for (ch in chunks) for (m in LINK.findAll(ch)) {
-            val href = m.groupValues[1].replace("&amp;", "&")
+        var i = 0
+        while (i < html.length) {
+            val a = html.indexOf("<a", i, ignoreCase = true); if (a < 0) break
+            i = a + 2
+            if (i >= html.length || !html[i].isWhitespace()) continue
+            val close = html.indexOf('>', i); if (close < 0) break
+            val href = attr(html, i, close, "href") ?: continue
+            val endA = html.indexOf("</a>", close, ignoreCase = true).let { if (it < 0) close + 1 else it + 4 }
+            i = endA
             if (href.startsWith("?") || href.startsWith("#") || href.startsWith("javascript", true)) continue
-            val u = runCatching { base.resolve(href.replace(" ", "%20").replace("[", "%5B").replace("]", "%5D")) }.getOrNull() ?: continue
+            val u = runCatching { base.resolve(href.replace("&amp;", "&").replace(" ", "%20").replace("[", "%5B").replace("]", "%5D")) }.getOrNull() ?: continue
             if (u.host != base.host || u.rawQuery != null) continue
             val path = u.rawPath ?: continue
             if (!path.startsWith(base.rawPath) || path == base.rawPath) continue
@@ -203,13 +210,38 @@ object Lib {
             if (!seen.add(full)) continue
             val isDir = path.endsWith("/")
             val n = name(full)
-            val after = m.groupValues[3].replace(TAG, " ")
+            val next = html.indexOf("<a", endA, ignoreCase = true).let { if (it < 0) html.length else it }
+            val after = plain(html, endA, minOf(next, endA + 300))
             val date = DATE.find(after)?.value.orEmpty()
             val size = if (isDir) 0L else SIZE.findAll(after.replace(date, " ")).lastOrNull()?.let { s -> bytes(s.groupValues[1], s.groupValues[2]) } ?: 0L
             out.add(JSONObject().put("name", if (isDir) clean(n) else n).put("url", full).put("dir", isDir).put("date", date).put("size", size)
                 .apply { if (!isDir) put("ext", n.substringAfterLast('.', "").lowercase()) })
         }
         return out
+    }
+
+    /** The value of attribute [name] inside a tag that runs from [from] to [to]. */
+    private fun attr(h: String, from: Int, to: Int, name: String): String? {
+        var k = from
+        while (true) {
+            k = h.indexOf(name, k, ignoreCase = true); if (k < 0 || k >= to) return null
+            var j = k + name.length
+            if (k > 0 && !h[k - 1].isWhitespace()) { k = j; continue }
+            while (j < to && h[j].isWhitespace()) j++
+            if (j >= to || h[j] != '=') { k = j; continue }
+            j++; while (j < to && h[j].isWhitespace()) j++
+            if (j >= to) return null
+            val q = h[j]
+            return if (q == '"' || q == '\'') h.indexOf(q, j + 1).takeIf { it in (j + 1)..to }?.let { h.substring(j + 1, it) }
+            else { var e = j; while (e < to && !h[e].isWhitespace()) e++; h.substring(j, e) }
+        }
+    }
+
+    /** Text without tags, from [from] to [to]. */
+    private fun plain(h: String, from: Int, to: Int): String {
+        val b = StringBuilder(); var inTag = false
+        for (k in from until to.coerceAtMost(h.length)) { val ch = h[k]; if (ch == '<') { inTag = true; b.append(' ') } else if (ch == '>') inTag = false else if (!inTag) b.append(ch) }
+        return b.toString()
     }
 
     private fun bytes(n: String, unit: String): Long {
@@ -230,12 +262,12 @@ object Lib {
                 val code = con.responseCode
                 if (code in 300..399) { u = URL(URL(u), con.getHeaderField("Location") ?: error("moved, but not said where")).toString(); return@repeat }
                 if (code !in 200..299) error("HTTP $code")
-                val b = con.inputStream.use { s ->
-                    val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(65536)
-                    while (true) { val n = s.read(buf); if (n < 0) break; out.write(buf, 0, n); if (out.size() > max) error("too big") }
-                    out.toByteArray()
+                // Read straight into text, without extra copies: this TV has little memory.
+                return con.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
+                    val sb = StringBuilder(); val buf = CharArray(16384)
+                    while (true) { val n = r.read(buf); if (n < 0) break; sb.append(buf, 0, n); if (sb.length > max) error("too big") }
+                    sb.toString()
                 }
-                return String(b, Charsets.UTF_8)
             } finally { con.disconnect() }
         }
         error("too many redirects")

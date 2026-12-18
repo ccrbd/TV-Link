@@ -19,12 +19,19 @@ class App : Application() {
         val me = File("/proc/self/cmdline").readText().trim('\u0000', ' ')
         if (me.endsWith(":player") || me.endsWith(":web")) return
         Log.init(this)
+        // A crash is written to the log, so it can be found and fixed later.
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { Log.add("crash in ${t.name}: $e at ${e.stackTrace.take(6).joinToString(" < ") { "${it.fileName}:${it.lineNumber}" }}; memory ${Runtime.getRuntime().totalMemory() / 1_000_000} of ${Runtime.getRuntime().maxMemory() / 1_000_000} MB") }
+            before?.uncaughtException(t, e)
+        }
         Playback.init(this)
         Show.init(this)
         Devices.init(this)
         Queue.init(File(filesDir, "queue.json"))
         Positions.init(File(filesDir, "positions.json"))
         Lib.init(this)
+        Tmdb.init(this)
         Subtitles.init(this)
         dropTailscale()
         Subtitles.work.execute { Subtitles.clean(Queue.subFiles()) }
