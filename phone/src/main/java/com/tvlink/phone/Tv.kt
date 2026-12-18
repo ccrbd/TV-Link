@@ -459,6 +459,9 @@ object Tv {
         return n
     }
     fun launch(pkg: String) { send("launch", "pkg" to pkg) }
+    /** A web page in TV Link's browser on the TV; video files it links to play in the TV's player. */
+    fun web(url: String) { send("web", "url" to url) }
+    fun webClose() { send("webclose") }
     fun askScreen() { send("screen") }
     /** Turns the TV's link to Tailscale on or off. Off also takes the TV out of the Tailscale network. */
     /** A subtitle for the video playing now: a file on this phone ([path] from [FileServer.shareSub]) or a web address. */

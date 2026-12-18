@@ -11,6 +11,9 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.ui.draw.drawBehind
@@ -88,7 +91,8 @@ fun RemoteScreen() {
             Tool(Icons.Rounded.Tv, if (live) "Hide TV" else "TV screen", live) { live = !live }
             Tool(Icons.Rounded.Keyboard, "Type", false) { sheet = "type" }
             Tool(Icons.Rounded.Apps, "Apps", false) { sheet = "apps" }
-            Tool(Icons.Rounded.ScreenShare, if (cast.on) "Casting" else "Cast phone", cast.on) { sheet = "cast" }
+            Tool(Icons.Rounded.Language, "Web", false) { sheet = "web" }
+            Tool(Icons.Rounded.ScreenShare, if (cast.on) "Casting" else "Cast", cast.on) { sheet = "cast" }
         }
         if (live) LiveView(info.screen, on, info.touch)
         val pad = if (live) 196.dp else 264.dp
@@ -117,6 +121,7 @@ fun RemoteScreen() {
             when (sheet) {
                 "type" -> TypeSheet()
                 "apps" -> AppsSheet(on) { sheet = "" }
+                "web" -> WebSheet(on) { sheet = ""; live = true }
                 else -> CastPanel()
             }
         }
@@ -160,6 +165,35 @@ private fun TypeSheet() {
         OutlinedButton({ Tv.key("DELETE") }, Modifier.weight(1f)) { Icon(Icons.AutoMirrored.Rounded.Backspace, null); Text("Delete", Modifier.padding(start = 8.dp)) }
         OutlinedButton({ Tv.key("ENTER") }, Modifier.weight(1f)) { Icon(Icons.AutoMirrored.Rounded.KeyboardReturn, null); Text("Enter", Modifier.padding(start = 8.dp)) }
     }
+}
+
+/** Places to start from; the browser keeps its own back and forward. */
+private val SITES = listOf("YouTube" to "https://m.youtube.com", "Facebook" to "https://m.facebook.com", "Google" to "https://www.google.com", "ISP files" to "https://fs.plus.net.bd")
+
+/** An address, or words to search for. */
+fun webAddress(t: String): String {
+    val s = t.trim()
+    return when {
+        Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(s) -> s
+        !s.contains(' ') && Regex("^[\\w-]+(\\.[\\w-]+)+(:\\d+)?(/.*)?$").matches(s) -> "https://$s"
+        else -> "https://www.google.com/search?q=" + android.net.Uri.encode(s)
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun WebSheet(on: Boolean, done: () -> Unit) {
+    var text by rememberSaveable { mutableStateOf("") }
+    fun go(url: String) { Tv.web(url); done() }
+    Text("Web on the TV", style = MaterialTheme.typography.titleMedium)
+    Text("Opens in TV Link's browser. Tap on the TV screen to click, and use Type for search boxes. Video files play in TV Link's player.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 12.dp), placeholder = { Text("Address or search") }, singleLine = true, enabled = on,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go), keyboardActions = KeyboardActions { if (text.isNotBlank()) go(webAddress(text)) },
+        trailingIcon = { IconButton({ go(webAddress(text)) }, enabled = on && text.isNotBlank()) { Icon(Icons.AutoMirrored.Rounded.Send, "Open") } })
+    FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((n, u) in SITES) FilledTonalButton({ go(u) }, enabled = on) { Text(n) }
+    }
+    OutlinedButton({ Tv.webClose(); done() }, Modifier.padding(top = 8.dp), enabled = on) { Icon(Icons.Rounded.Close, null); Text("Close the browser", Modifier.padding(start = 8.dp)) }
 }
 
 @OptIn(ExperimentalLayoutApi::class)

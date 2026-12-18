@@ -40,6 +40,10 @@
         <activity android:name=".ScreenAskActivity" android:exported="false" android:excludeFromRecents="true"
             android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <activity android:name=".WebActivity" android:exported="false" android:launchMode="singleTask"
+            android:process=":web" android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:hardwareAccelerated="true" />
+        <receiver android:name=".WebReceiver" android:exported="false" />
         <service android:name=".LinkService" android:exported="false" />
         <service android:name=".PlayerHub" android:exported="false" />
 

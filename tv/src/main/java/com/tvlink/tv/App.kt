@@ -15,8 +15,9 @@ const val PORT = 8770
 class App : Application() {
     override fun onCreate() {
         super.onCreate()
-        // The player has a process of its own and gets everything it needs from the main one.
-        if (File("/proc/self/cmdline").readText().trim('\u0000', ' ').endsWith(":player")) return
+        // The player and the browser have processes of their own and get everything they need from the main one.
+        val me = File("/proc/self/cmdline").readText().trim('\u0000', ' ')
+        if (me.endsWith(":player") || me.endsWith(":web")) return
         Log.init(this)
         Playback.init(this)
         Show.init(this)

@@ -30,6 +30,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -192,6 +193,10 @@ class MainActivity : ComponentActivity() {
 
 fun link(text: String): SharedVideo? = Regex("(https?|rtsp|rtmp)://\\S+", RegexOption.IGNORE_CASE).find(text)?.value?.let { SharedVideo(Uri.parse(it).lastPathSegment ?: it, url = it) }
 
+/** A web address of a video file or stream, not of a page. */
+fun videoFile(url: String) = Uri.parse(url).let { u -> u.scheme?.lowercase() in setOf("rtsp", "rtmp") ||
+    u.path.orEmpty().substringAfterLast('.', "").lowercase() in setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "ts", "m3u8", "flv", "3gp", "mpd", "wmv", "mpg", "mpeg") }
+
 /** A file's type from its name, for apps that do not say. */
 private fun typeOf(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
     "jpg", "jpeg", "png", "webp", "heic", "heif", "gif", "bmp" -> "image/*"
@@ -337,9 +342,13 @@ private fun PasteDialog(close: () -> Unit) {
     AlertDialog(close, title = { Text("Play a link") }, text = {
         Column {
             OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("https://…") }, maxLines = 4, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                supportingText = { Text(if (text.isNotBlank() && ok == null) "This is not a link" else "A direct address of a video file or stream") }, isError = text.isNotBlank() && ok == null,
+                supportingText = { Text(if (text.isNotBlank() && ok == null) "This is not a link" else "A video file or stream, or any web page") }, isError = text.isNotBlank() && ok == null,
                 trailingIcon = { if (text.isNotEmpty()) IconButton({ text = "" }) { Icon(Icons.Rounded.Close, "Clear") } })
-            OutlinedButton({ text = clip.getText()?.text.orEmpty() }) { Icon(Icons.Rounded.ContentPaste, null); Text("Paste", Modifier.padding(start = 8.dp)) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton({ text = clip.getText()?.text.orEmpty() }) { Icon(Icons.Rounded.ContentPaste, null); Text("Paste", Modifier.padding(start = 8.dp)) }
+                // A page rather than a video: YouTube, Facebook, a file server's list.
+                OutlinedButton({ Tv.web(ok!!.url); close() }, enabled = ok != null && !ok.url.startsWith("rt")) { Text("Open as web page") }
+            }
         }
     }, confirmButton = {
         Row {
@@ -374,6 +383,11 @@ private fun OfferDialog(o: Offer, close: () -> Unit) {
         Row {
             TextButton(close) { Text("Cancel") }
             when {
+                // A link to a page (YouTube, Facebook) rather than a video file opens in the TV's browser.
+                v.size == 1 && v[0].url.isNotEmpty() && !videoFile(v[0].url) -> {
+                    TextButton({ Tv.addShared(v, "now"); close() }, enabled = on) { Text("Play as video") }
+                    TextButton({ Tv.web(v[0].url); close() }, enabled = on) { Text("Open page") }
+                }
                 v.isNotEmpty() -> {
                     TextButton({ Tv.addShared(v, "end"); close() }, enabled = on) { Text("Add to queue") }
                     TextButton({ Tv.addShared(v, "now"); close() }, enabled = on) { Text("Play now") }

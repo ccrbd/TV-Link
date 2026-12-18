@@ -1,0 +1,163 @@
+package com.tvlink.tv
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.WindowManager
+import android.webkit.CookieManager
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+
+/**
+ * A web page on the TV, opened from the phone. Runs in a process of its own (":web") that ends when the page is
+ * closed, so the web engine's memory comes back. Videos a page links to play in TV Link's own player.
+ */
+class WebActivity : Activity() {
+    private lateinit var root: FrameLayout
+    private lateinit var web: WebView
+    private var full: View? = null
+    private var fullDone: WebChromeClient.CustomViewCallback? = null
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        web = WebView(this)
+        root.addView(web, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        setContentView(root)
+        web.settings.apply {
+            javaScriptEnabled = true; domStorageEnabled = true; databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            loadWithOverviewMode = true; useWideViewPort = true
+            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            // Sites treat "wv" (an app's web view) as a lesser browser; this is a browser.
+            userAgentString = userAgentString.replace("; wv", "")
+        }
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
+        web.addJavascriptInterface(Bridge(), "TVLink")
+        web.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(v: WebView, url: String?) { v.evaluateJavascript(CATCH, null) }
+            override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
+                val u = r.url
+                if (isVideo(u)) { play(u); return true }
+                return u.scheme?.lowercase() !in setOf("http", "https") // app links (intent:, market:) go nowhere on this TV
+            }
+        }
+        web.setDownloadListener { url, _, _, mime, _ ->
+            val u = Uri.parse(url)
+            if (mime.orEmpty().startsWith("video/") || isVideo(u)) play(u) else Toast.makeText(this, "The TV cannot keep files from the web", Toast.LENGTH_SHORT).show()
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            // A video's full screen button: the video fills the TV.
+            override fun onShowCustomView(v: View, done: CustomViewCallback) {
+                full?.let { root.removeView(it) }
+                full = v; fullDone = done
+                root.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT)); web.visibility = View.GONE
+            }
+            override fun onHideCustomView() {
+                full?.let { root.removeView(it) }; full = null; fullDone = null; web.visibility = View.VISIBLE
+            }
+        }
+        val engine = WebView.getCurrentWebViewPackage()
+        tell("browser opened with web engine ${engine?.packageName} ${engine?.versionName}")
+        open(intent)
+    }
+
+    override fun onNewIntent(i: Intent) { super.onNewIntent(i); open(i) }
+
+    private fun open(i: Intent) {
+        if (i.getBooleanExtra("close", false)) { finish(); return }
+        i.getStringExtra("url")?.let { web.loadUrl(it) }
+    }
+
+    /** A link straight to a video file: TV Link's player plays it, better than a web page can. */
+    private fun isVideo(u: Uri) = u.scheme?.lowercase() in setOf("http", "https") &&
+        u.path.orEmpty().substringAfterLast('.', "").lowercase() in setOf("mp4", "mkv", "webm", "avi", "mov", "m4v", "ts", "m3u8", "flv", "3gp", "mpd", "wmv", "mpg", "mpeg")
+
+    private fun play(u: Uri) = play(listOf(u.toString()))
+
+    /** Videos go to TV Link's player: the first plays now, the rest (the next episodes in a list) follow it. */
+    private fun play(urls: List<String>) {
+        val ok = urls.map { Uri.parse(it) }.filter { isVideo(it) }.distinct().take(100)
+        if (ok.isEmpty()) return
+        sendBroadcast(Intent(this, WebReceiver::class.java).putStringArrayListExtra("play", ArrayList(ok.map { it.toString() })))
+    }
+
+    /** What the page script calls. */
+    private inner class Bridge {
+        @android.webkit.JavascriptInterface fun play(json: String) {
+            val a = runCatching { org.json.JSONArray(json) }.getOrNull() ?: return
+            val list = (0 until minOf(a.length(), 200)).map { a.optString(it) }
+            runOnUiThread { play(list) }
+        }
+    }
+
+    private fun tell(s: String) { sendBroadcast(Intent(this, WebReceiver::class.java).putExtra("log", s)) }
+
+    @Deprecated("Back on the remote")
+    override fun onBackPressed() {
+        when {
+            full != null -> fullDone?.onCustomViewHidden() ?: run { full?.let { root.removeView(it) }; full = null; web.visibility = View.VISIBLE }
+            web.canGoBack() -> web.goBack()
+            else -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
+    }
+
+    override fun onPause() { super.onPause(); web.onPause() }
+    override fun onResume() { super.onResume(); web.onResume() }
+
+    override fun onDestroy() {
+        runCatching { root.removeAllViews(); web.destroy() }
+        super.onDestroy()
+        // The whole web engine goes, so its memory is free for the player again.
+        if (isFinishing) android.os.Process.killProcess(android.os.Process.myPid())
+    }
+
+    companion object {
+        /**
+         * Put on every page: a tap on a link to a video file, or a page's own video player starting a video file,
+         * plays it in TV Link's player instead, with the video links after it on the page. Videos that are not files
+         * (YouTube, Facebook: "blob:" streams) stay on the page.
+         */
+        private const val CATCH = """(function(){
+if (window.__tvlink) return; window.__tvlink = 1;
+var V = /\.(mp4|mkv|webm|avi|mov|m4v|ts|m3u8|flv|3gp|mpd|wmv|mpg|mpeg)$/i;
+function vid(h){ try { var u = new URL(h, location.href); return /^https?:$/.test(u.protocol) && V.test(u.pathname) ? u.href : null } catch(e) { return null } }
+function from(first){ var all = [], seen = {}; document.querySelectorAll('a[href]').forEach(function(a){ var h = vid(a.getAttribute('href')); if (h && !seen[h]) { seen[h] = 1; all.push(h) } });
+  var i = all.indexOf(first); return i < 0 ? [first] : all.slice(i) }
+document.addEventListener('click', function(e){ var a = e.target.closest && e.target.closest('a[href]'); if (!a) return; var h = vid(a.getAttribute('href')); if (!h) return;
+  e.preventDefault(); e.stopImmediatePropagation(); TVLink.play(JSON.stringify(from(h))) }, true);
+document.addEventListener('play', function(e){ var v = e.target, h = v && vid(v.currentSrc || v.src || ''); if (!h) return; v.pause(); TVLink.play(JSON.stringify(from(h))) }, true);
+})();"""
+
+        fun open(c: Context, url: String) =
+            c.startActivity(Intent(c, WebActivity::class.java).putExtra("url", url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        fun close(c: Context) =
+            c.startActivity(Intent(c, WebActivity::class.java).putExtra("close", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+    }
+}
+
+/** In the main process: plays video links from the browser, and keeps its log lines. */
+class WebReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) {
+        i.getStringExtra("log")?.let { Log.add(it.take(300)) }
+        val urls = i.getStringArrayListExtra("play")?.filter { it.length < 8000 && Uri.parse(it).scheme?.lowercase() in setOf("http", "https") }?.take(100) ?: return
+        if (urls.isEmpty()) return
+        Log.add("browser: playing ${urls[0].take(120)}" + if (urls.size > 1) " and ${urls.size - 1} after it" else "")
+        Queue.add(urls.map { u -> Item(Queue.newId(), u, Uri.parse(u).lastPathSegment?.substringBeforeLast('.')?.take(300) ?: "Video", 0, u, "", "", "TV browser") }, "now")
+        Playback.load(c)
+    }
+}

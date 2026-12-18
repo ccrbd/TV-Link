@@ -230,6 +230,13 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
                 val i = c.packageManager.run { getLeanbackLaunchIntentForPackage(p) ?: getLaunchIntentForPackage(p) } ?: return "This app cannot be opened"
                 c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
+            "web" -> {
+                val url = o.optString("url")
+                if (url.length > 8000 || Uri.parse(url).scheme?.lowercase() !in setOf("http", "https")) return "Only web addresses can be opened"
+                Log.add("browser: opening ${url.take(120)}")
+                WebActivity.open(c, url)
+            }
+            "webclose" -> WebActivity.close(c)
             "screen" -> return ScreenView.ask(c)
             "subtext" -> {
                 // Subtitles sent as text, from a browser, which cannot offer files to download.
