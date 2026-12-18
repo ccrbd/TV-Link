@@ -29,6 +29,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -279,7 +280,7 @@ fun ShowBar(s: ShowState) {
             IconButton({ Tv.showCtl("prev") }) { Icon(Icons.Rounded.SkipPrevious, "Photo before") }
             IconButton({ Tv.showCtl("toggle") }) { Icon(if (s.paused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, if (s.paused) "Go on" else "Pause") }
             IconButton({ Tv.showCtl("next") }) { Icon(Icons.Rounded.SkipNext, "Next photo") }
-            if (s.songs > 0) IconButton({ Tv.showCtl("song") }) { Icon(if (s.musicOn) Icons.Rounded.MusicNote else Icons.Rounded.MusicOff, "Next song") }
+            if (s.songs > 0 && s.musicOn) IconButton({ Tv.showCtl("song") }) { Icon(Icons.AutoMirrored.Rounded.QueueMusic, "Next song") }
             IconButton({ Tv.showCtl("stop") }) { Icon(Icons.Rounded.Stop, "Stop the slideshow") }
         }
     }

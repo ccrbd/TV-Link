@@ -1,6 +1,16 @@
 package com.tvlink.phone
 
 import kotlin.math.roundToInt
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.draw.alpha
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.ScreenShare
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 
@@ -11,8 +21,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,48 +68,113 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun RemoteScreen() {
-    val link by Tv.link.collectAsState(); val info by Tv.info.collectAsState(); val player by Tv.player.collectAsState()
+    val link by Tv.link.collectAsState(); val info by Tv.info.collectAsState(); val player by Tv.player.collectAsState(); val name by Tv.name.collectAsState()
+    val cast by CastService.state.collectAsState()
     var live by rememberSaveable { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf("") }
+    var how by remember { mutableStateOf(false) }
+    val on = link == Link.ON
+    // Keys go through the TV's keyboard; without it they do nothing, so they look switched off.
+    val keys = on && info.keyboard
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        ShareScreenCard()
-        if (live) LiveView(info.screen, link == Link.ON, info.touch)
-        if (live && info.touch && info.screen) Text("Tap, hold or drag on the picture to touch the TV there. This also reaches menus the arrows cannot.",
-            Modifier.fillMaxWidth().padding(bottom = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        FilterChip(live, { live = !live }, { Text(if (live) "Hide the TV screen" else "Show the TV screen") })
-        if (link == Link.ON && !info.keyboard) Card(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            Text("To use the arrows and typing: on the TV open Settings, Common, Input Method, and choose TV Link keyboard 2.", Modifier.padding(16.dp))
+        if (!on) Banner("Not connected to $name", "Try again", true) { Tv.retry() }
+        else if (!info.keyboard) Banner("Arrows and typing need TV Link keyboard 2 on the TV", "How?", false) { how = true }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Tool(Icons.Rounded.Tv, if (live) "Hide TV" else "TV screen", live) { live = !live }
+            Tool(Icons.Rounded.Keyboard, "Type", false) { sheet = "type" }
+            Tool(Icons.Rounded.Apps, "Apps", false) { sheet = "apps" }
+            Tool(Icons.Rounded.ScreenShare, if (cast.on) "Casting" else "Cast phone", cast.on) { sheet = "cast" }
         }
-        Spacer(Modifier.height(12.dp))
-        Box(Modifier.size(264.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
-            Pad(Icons.Rounded.KeyboardArrowUp, "Up", "UP", Modifier.align(Alignment.TopCenter))
-            Pad(Icons.Rounded.KeyboardArrowDown, "Down", "DOWN", Modifier.align(Alignment.BottomCenter))
-            Pad(Icons.Rounded.KeyboardArrowLeft, "Left", "LEFT", Modifier.align(Alignment.CenterStart))
-            Pad(Icons.Rounded.KeyboardArrowRight, "Right", "RIGHT", Modifier.align(Alignment.CenterEnd))
-            Box(Modifier.align(Alignment.Center).size(96.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).press("OK", "OK", false), Alignment.Center) { Text("OK", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge) }
+        if (live) LiveView(info.screen, on, info.touch)
+        val pad = if (live) 196.dp else 264.dp
+        Column(Modifier.alpha(if (keys) 1f else 0.4f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(Modifier.size(pad).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                val k = pad / 264.dp
+                Pad(Icons.Rounded.KeyboardArrowUp, "Up", "UP", Modifier.align(Alignment.TopCenter), k)
+                Pad(Icons.Rounded.KeyboardArrowDown, "Down", "DOWN", Modifier.align(Alignment.BottomCenter), k)
+                Pad(Icons.Rounded.KeyboardArrowLeft, "Left", "LEFT", Modifier.align(Alignment.CenterStart), k)
+                Pad(Icons.Rounded.KeyboardArrowRight, "Right", "RIGHT", Modifier.align(Alignment.CenterEnd), k)
+                Box(Modifier.align(Alignment.Center).size(96.dp * k).clip(CircleShape).background(MaterialTheme.colorScheme.primary).press("OK", "OK", false), Alignment.Center) { Text("OK", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge) }
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.SpaceEvenly) {
+                Key(Icons.AutoMirrored.Rounded.ArrowBack, "Back", "BACK")
+                Key(Icons.Rounded.Home, "Home", "HOME")
+                if (player.on) Key(if (player.state == "playing") Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (player.state == "playing") "Pause" else "Play", "") { Tv.play("toggle") }
+                else Key(Icons.Rounded.PlayArrow, "Play or pause", "PLAY_PAUSE")
+            }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 20.dp), Arrangement.SpaceEvenly) {
-            Key(Icons.AutoMirrored.Rounded.ArrowBack, "Back", "BACK")
-            Key(Icons.Rounded.Home, "Home", "HOME")
-            if (player.on) Key(Icons.Rounded.PlayArrow, "Play or pause", "") { Tv.play("toggle") } else Key(Icons.Rounded.PlayArrow, "Play or pause", "PLAY_PAUSE")
+        VolumeBar(Modifier.padding(top = 16.dp, bottom = 16.dp).alpha(if (on) 1f else 0.4f))
+    }
+    if (how) AlertDialog({ how = false }, { TextButton({ how = false }) { Text("OK") } }, title = { Text("Turn on the arrows and typing") },
+        text = { Text("Once, on the TV: open Settings, then Common, then Input Method, and choose TV Link keyboard 2.\n\nThe volume, the TV screen and touching it work without this.") })
+    if (sheet.isNotEmpty()) ModalBottomSheet({ sheet = "" }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
+            when (sheet) {
+                "type" -> TypeSheet()
+                "apps" -> AppsSheet(on) { sheet = "" }
+                else -> CastPanel()
+            }
         }
-        VolumeBar(Modifier.padding(top = 16.dp))
-        var text by rememberSaveable { mutableStateOf("") }
-        fun send() { if (text.isNotEmpty()) { Tv.text(text); text = "" } }
-        OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 20.dp), label = { Text("Type on the TV") }, singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions { send() }, trailingIcon = { IconButton(::send, enabled = text.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Send, "Send") } })
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton({ Tv.key("DELETE") }, Modifier.weight(1f)) { Icon(Icons.AutoMirrored.Rounded.Backspace, null); Text("Delete", Modifier.padding(start = 8.dp)) }
-            OutlinedButton({ Tv.key("ENTER") }, Modifier.weight(1f)) { Icon(Icons.AutoMirrored.Rounded.KeyboardReturn, null); Text("Enter", Modifier.padding(start = 8.dp)) }
+    }
+}
+
+/** One line at the top, only when something needs doing. */
+@Composable
+private fun Banner(text: String, action: String, bad: Boolean, act: () -> Unit) {
+    val fg = if (bad) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer
+    Surface(Modifier.fillMaxWidth().padding(top = 8.dp), shape = RoundedCornerShape(12.dp), color = if (bad) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer) {
+        Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(text, Modifier.weight(1f).padding(vertical = 10.dp), style = MaterialTheme.typography.bodyMedium, color = fg)
+            TextButton(act) { Text(action, color = fg) }
         }
-        var apps by remember { mutableStateOf(emptyList<Pair<String, String>>()) }
-        LaunchedEffect(link) { if (link == Link.ON) Tv.apps()?.let { apps = it } }
-        if (apps.isNotEmpty()) {
-            Text("Open on the TV", Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(apps, { it.first }) { (pkg, name) -> AssistChip({ Tv.launch(pkg) }, { Text(name) }) } }
+    }
+}
+
+@Composable
+private fun RowScope.Tool(icon: ImageVector, label: String, lit: Boolean, act: () -> Unit) {
+    Surface(act, Modifier.weight(1f).height(64.dp), shape = RoundedCornerShape(16.dp),
+        color = if (lit) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null)
+            Text(label, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
-        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun TypeSheet() {
+    var text by rememberSaveable { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(300); runCatching { focus.requestFocus() } }
+    fun send() { if (text.isNotEmpty()) { Tv.text(text); text = "" } }
+    Text("Type on the TV", style = MaterialTheme.typography.titleMedium)
+    Text("Goes into the box that is selected on the TV, such as a search box.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth().padding(top = 12.dp).focusRequester(focus), placeholder = { Text("Text to send") }, singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions { send() }, trailingIcon = { IconButton(::send, enabled = text.isNotEmpty()) { Icon(Icons.AutoMirrored.Rounded.Send, "Send") } })
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedButton({ Tv.key("DELETE") }, Modifier.weight(1f)) { Icon(Icons.AutoMirrored.Rounded.Backspace, null); Text("Delete", Modifier.padding(start = 8.dp)) }
+        OutlinedButton({ Tv.key("ENTER") }, Modifier.weight(1f)) { Icon(Icons.AutoMirrored.Rounded.KeyboardReturn, null); Text("Enter", Modifier.padding(start = 8.dp)) }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppsSheet(on: Boolean, done: () -> Unit) {
+    var apps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    LaunchedEffect(on) { if (on) apps = Tv.apps() ?: emptyList() }
+    Text("Open on the TV", style = MaterialTheme.typography.titleMedium)
+    val a = apps
+    when {
+        !on -> Text("Not connected to the TV.", Modifier.padding(top = 12.dp))
+        a == null -> Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { CircularProgressIndicator() }
+        a.isEmpty() -> Text("No apps found on the TV.", Modifier.padding(top = 12.dp))
+        else -> FlowRow(Modifier.fillMaxWidth().padding(top = 12.dp).heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for ((pkg, n) in a) FilledTonalButton({ Tv.launch(pkg); done() }) { Text(n, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        }
     }
 }
 
@@ -120,7 +193,7 @@ private fun LiveView(allowed: Boolean, on: Boolean, touch: Boolean) {
             }
         }
     }
-    Box(Modifier.padding(bottom = 8.dp).fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black), Alignment.Center) {
+    Box(Modifier.padding(bottom = 12.dp).fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black), Alignment.Center) {
         val i = img
         var finger by remember { mutableStateOf<Offset?>(null) }
         val buzz = LocalHapticFeedback.current
@@ -154,6 +227,10 @@ private fun LiveView(allowed: Boolean, on: Boolean, touch: Boolean) {
             Text("The TV has to allow this first.", color = Color.White)
             Button({ Tv.askScreen() }, Modifier.padding(top = 8.dp)) { Text("Ask the TV") }
         }
+        var hint by remember { mutableStateOf(true) }
+        LaunchedEffect(i != null) { if (i != null) { delay(4000); hint = false } }
+        if (i != null && touch && hint) Text("Tap, hold or drag here to touch the TV. Reaches menus the arrows cannot.",
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.65f)).padding(8.dp), color = Color.White, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         finger?.let { f -> Box(Modifier.fillMaxSize().drawBehind { drawCircle(Color.White.copy(alpha = 0.55f), 14.dp.toPx(), f); drawCircle(Color.Black.copy(alpha = 0.6f), 14.dp.toPx(), f, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }) }
     }
 }
@@ -174,7 +251,7 @@ private fun Modifier.press(label: String, key: String, repeat: Boolean, other: (
 }
 
 @Composable
-private fun Pad(i: ImageVector, label: String, key: String, modifier: Modifier) { Box(modifier.size(84.dp).clip(CircleShape).press(label, key, true), Alignment.Center) { Icon(i, null, Modifier.size(44.dp)) } }
+private fun Pad(i: ImageVector, label: String, key: String, modifier: Modifier, k: Float = 1f) { Box(modifier.size(84.dp * k).clip(CircleShape).press(label, key, true), Alignment.Center) { Icon(i, null, Modifier.size(44.dp * k)) } }
 
 /** The TV's volume: − and + (hold to repeat), a bar to drag, and how loud it is now. */
 @Composable
@@ -189,17 +266,16 @@ fun VolumeBar(modifier: Modifier = Modifier) {
             Box(Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .press("Volume down", "", true) { dragged = Tv.volumeStep(-1).toFloat() }, Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.VolumeDown, null) }
             Slider(now.toFloat(), { n -> if (n.roundToInt() != dragged?.roundToInt()) Tv.volume(n.roundToInt()); dragged = n },
-                Modifier.weight(1f).padding(horizontal = 8.dp), valueRange = 0f..max.toFloat())
+                Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = "TV volume" }, valueRange = 0f..max.toFloat())
             Box(Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .press("Volume up", "", true) { dragged = Tv.volumeStep(1).toFloat() }, Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null) }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(if (info.muted) "Muted · volume $now of $max" else "Volume $now of $max", style = MaterialTheme.typography.titleSmall)
-            TextButton({ Tv.key("MUTE") }) {
-                Icon(if (info.muted) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff, null, Modifier.size(18.dp))
-                Text(if (info.muted) "Sound on" else "Mute", Modifier.padding(start = 6.dp))
+            // Lit while muted, so one look shows whether the TV is silent.
+            FilledIconToggleButton(info.muted, { Tv.key("MUTE") }, Modifier.padding(start = 6.dp).size(48.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.VolumeOff, if (info.muted) "Sound on" else "Mute")
             }
         }
+        Text(if (info.muted) "Muted · volume $now of $max" else "Volume $now of $max", style = MaterialTheme.typography.labelMedium,
+            color = if (info.muted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

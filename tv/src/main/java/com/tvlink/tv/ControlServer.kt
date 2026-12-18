@@ -192,9 +192,11 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
 
     private fun apps() = JSONArray().apply {
         val pm = c.packageManager; val seen = hashSetOf(c.packageName)
-        for (cat in listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER))
-            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
-                .sortedBy { it.second.lowercase() }.forEach { (p, n) -> if (seen.add(p)) put(JSONObject().put("pkg", p).put("name", n)) }
+        // TV apps first in the search (their TV screen wins), then one list in name order.
+        listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER)
+            .flatMap { cat -> pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0).map { it.activityInfo.packageName to it.loadLabel(pm).toString() } }
+            .filter { seen.add(it.first) }.sortedBy { it.second.lowercase() }
+            .forEach { (p, n) -> put(JSONObject().put("pkg", p).put("name", n)) }
     }
 
     /** Runs one command. Returns a short message for the person, or nothing when all is well. */
@@ -345,7 +347,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
 
     private fun loopback(ip: String?) = ip == "127.0.0.1" || ip == "::1" || ip == "0:0:0:0:0:0:0:1"
 
-    private val NO_KEYBOARD = "On the TV, choose TV Link keyboard as the input method first"
+    private val NO_KEYBOARD = "Arrows and typing need TV Link keyboard 2: on the TV open Settings, Common, Input Method"
 
     inner class Socket(h: NanoHTTPD.IHTTPSession) : WebSocket(h) {
         private val ip = h.remoteIpAddress

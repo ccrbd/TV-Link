@@ -61,15 +61,17 @@ fun PlayerScreen(p: Player, close: () -> Unit) {
     var subs by rememberSaveable { mutableStateOf(false) }
     if (subs) { SubtitlesScreen(p) { subs = false }; return }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-        Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // The title fills the top; the controls sit at the bottom, where the thumb is.
+        Column(Modifier.safeDrawingPadding().fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Row(Modifier.fillMaxWidth().offset(x = (-12).dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton(close) { Icon(Icons.Rounded.ExpandMore, "Close") }
-                Text("Playing on ${Tv.name.value}", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Playing on ${Tv.name.value}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                TextButton({ Tv.play("stop"); close() }, Modifier.offset(x = 24.dp)) { Icon(Icons.Rounded.Stop, null); Text("Stop", Modifier.padding(start = 6.dp)) }
             }
-            Spacer(Modifier.height(48.dp))
-            Text(p.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
-            Text(p.msg.ifEmpty { if (p.waiting) "Loading…" else "" }, Modifier.padding(top = 12.dp).heightIn(min = 24.dp), color = if (p.state == "error") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(24.dp))
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) {
+                Text(p.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                Text(p.msg.ifEmpty { if (p.waiting) "Loading…" else "" }, Modifier.padding(top = 12.dp).heightIn(min = 24.dp), color = if (p.state == "error") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+            }
 
             // Holds the chosen place until the TV reports it, so the slider does not jump back.
             var want by remember(p.id) { mutableStateOf<Float?>(null) }
@@ -92,11 +94,10 @@ fun PlayerScreen(p: Player, close: () -> Unit) {
             queue.items.getOrNull(queue.index + 1)?.takeIf { queue.index >= 0 }?.let { Text("Next: ${it.title}", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
 
             VolumeBar(Modifier.padding(top = 24.dp))
-            Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                Choice(Icons.Rounded.Audiotrack, "Audio", p.audio.map { it.id to it.name }, p.audioNow, p.audio.size > 2) { Tv.play("audio", it.toLong()) }
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (p.audio.size > 2) Choice(Icons.Rounded.Audiotrack, "Audio", p.audio.map { it.id to it.name }, p.audioNow, true) { Tv.play("audio", it.toLong()) }
                 Choice(Icons.Rounded.Subtitles, "Subtitles", emptyList(), 0, true) { subs = true }
                 Choice(Icons.Rounded.Speed, if (p.rate == 100) "Speed" else "${p.rate / 100f}x", listOf(50, 75, 100, 125, 150, 175, 200).map { it to "${it / 100f}x" }, p.rate, true) { Tv.play("rate", it.toLong()) }
-                Choice(Icons.Rounded.Stop, "Stop", emptyList(), 0, true) { Tv.play("stop"); close() }
             }
         }
     }

@@ -16,12 +16,12 @@ class KeyboardService : InputMethodService() {
     companion object { @Volatile var instance: KeyboardService? = null }
 
     override fun onCreate() {
-        super.onCreate(); instance = this; Log.add("keyboard ON")
+        super.onCreate(); instance = this; Log.add("keyboard ON"); ControlServer.stateChanged()
         // This TV never tells apps that it has started, but Android always starts the selected keyboard,
         // also again after the TV closes it. So the keyboard starts everything else.
         LinkService.start(this)
     }
-    override fun onDestroy() { instance = null; Log.add("keyboard OFF"); super.onDestroy() }
+    override fun onDestroy() { instance = null; Log.add("keyboard OFF"); ControlServer.stateChanged(); super.onDestroy() }
     override fun onCreateInputView(): View? = null
     override fun onEvaluateInputViewShown() = false
     override fun onEvaluateFullscreenMode() = false

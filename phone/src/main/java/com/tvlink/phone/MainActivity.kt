@@ -1,6 +1,8 @@
 package com.tvlink.phone
 
 import androidx.compose.foundation.clickable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.foundation.layout.heightIn
 
 import androidx.compose.material3.RadioButton
 
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.MoreVert
@@ -94,7 +97,7 @@ import kotlinx.coroutines.flow.collectLatest
 class Offer(val title: String, val url: String = "", val path: String = "")
 
 class MainActivity : ComponentActivity() {
-    companion object { val offer = MutableStateFlow<Offer?>(null) }
+    companion object { val offer = MutableStateFlow<Offer?>(null); @Volatile var volumeShown = false }
 
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Library.load(this) }
 
@@ -136,7 +139,7 @@ class MainActivity : ComponentActivity() {
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         val d = when (e.keyCode) { KeyEvent.KEYCODE_VOLUME_UP -> 1; KeyEvent.KEYCODE_VOLUME_DOWN -> -1; else -> return super.dispatchKeyEvent(e) }
         if (Tv.link.value != Link.ON) return super.dispatchKeyEvent(e)
-        if (e.action == KeyEvent.ACTION_DOWN) { val n = Tv.volumeStep(d); Tv.messages.tryEmit("TV volume $n of ${Tv.info.value.volumeMax}") }
+        if (e.action == KeyEvent.ACTION_DOWN) { val n = Tv.volumeStep(d); if (!volumeShown) Tv.messages.tryEmit("TV volume $n of ${Tv.info.value.volumeMax}") }
         return true
     }
 }
@@ -181,7 +184,9 @@ private fun Main(askVideos: () -> Unit) {
     var away by remember { mutableStateOf(false) }
     val player by Tv.player.collectAsState(); val queue by Tv.queue.collectAsState()
     val link by Tv.link.collectAsState(); val name by Tv.name.collectAsState(); val info by Tv.info.collectAsState(); val show by Tv.show.collectAsState()
-    val offer by MainActivity.offer.collectAsState()
+    val offer by MainActivity.offer.collectAsState(); val cast by CastService.state.collectAsState()
+    // The Remote and the player show the volume themselves, so the phone's volume keys need no message there.
+    SideEffect { MainActivity.volumeShown = tab == 0 || (big && player.on) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) { Tv.messages.collectLatest { snack.showSnackbar(it) } }
     LaunchedEffect(Unit) { LinkService.start(c) }
@@ -190,9 +195,9 @@ private fun Main(askVideos: () -> Unit) {
         Scaffold(
             topBar = {
                 TopAppBar(title = {
-                    Column {
-                        Text(listOf("Videos", "Photos", "Music", "Queue", "Remote")[tab])
-                        Text(if (link == Link.ON) "Connected to $name" else "Looking for $name…", style = MaterialTheme.typography.bodySmall,
+                    Column(if (link == Link.ON) Modifier else Modifier.clickable { Tv.retry() }) {
+                        Text(listOf("Remote", "Videos", "Photos", "Music", "Queue")[tab])
+                        Text(if (link == Link.ON) "Connected to $name" else "Looking for $name… tap to try now", style = MaterialTheme.typography.bodySmall,
                             color = if (link == Link.ON) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }, actions = {
@@ -211,15 +216,16 @@ private fun Main(askVideos: () -> Unit) {
             },
             bottomBar = {
                 Column {
+                    if (cast.on || cast.starting) CastBar(cast)
                     if (show.on) { if (show.music) MusicBar(show) else ShowBar(show) }
                     if (player.on) MiniPlayer(player) { big = true }
                     NavigationBar {
-                        NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Rounded.VideoLibrary, null) }, label = { Text("Videos") })
+                        NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Rounded.SettingsRemote, null) }, label = { Text("Remote") })
+                        NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Rounded.VideoLibrary, null) }, label = { Text("Videos") })
+                        NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Rounded.PhotoLibrary, null) }, label = { Text("Photos") })
+                        NavigationBarItem(tab == 3, { tab = 3 }, { Icon(Icons.Rounded.LibraryMusic, null) }, label = { Text("Music") })
                         val left = (queue.items.size - queue.index - 1).coerceAtLeast(0)
-                        NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Rounded.PhotoLibrary, null) }, label = { Text("Photos") })
-                        NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Rounded.LibraryMusic, null) }, label = { Text("Music") })
-                        NavigationBarItem(tab == 3, { tab = 3 }, { BadgedBox({ if (left > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text("$left") } }) { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) } }, label = { Text("Queue") })
-                        NavigationBarItem(tab == 4, { tab = 4 }, { Icon(Icons.Rounded.SettingsRemote, null) }, label = { Text("Remote") })
+                        NavigationBarItem(tab == 4, { tab = 4 }, { BadgedBox({ if (left > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text("$left") } }) { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) } }, label = { Text("Queue") })
                     }
                 }
             },
@@ -227,7 +233,7 @@ private fun Main(askVideos: () -> Unit) {
         ) { pad ->
             Box(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize()) {
                 BackHandler(tab != 0 && !big) { tab = 0 }
-                when (tab) { 0 -> VideosScreen(askVideos); 1 -> PhotosScreen(); 2 -> MusicScreen(); 3 -> QueueScreen { tab = 0 }; else -> RemoteScreen() }
+                when (tab) { 0 -> RemoteScreen(); 1 -> VideosScreen(askVideos); 2 -> PhotosScreen(); 3 -> MusicScreen(); else -> QueueScreen { tab = 1 } }
             }
         }
         AnimatedVisibility(big && player.on, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
@@ -324,5 +330,21 @@ private fun PairScreen() {
             TextButton({ chosen = null; code = ""; error = "" }, Modifier.padding(top = 8.dp)) { Text("Choose another TV") }
         }
         if (error.isNotEmpty()) Text(error, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** While this phone shows on the TV: on every tab, with a way to stop. */
+@Composable
+private fun CastBar(cast: CastState) {
+    val c = LocalContext.current
+    Surface(color = MaterialTheme.colorScheme.primaryContainer) {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp).heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.ScreenShare, null)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(if (cast.on) "This phone is showing on the TV" else "Starting…", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (cast.on) Text(if (cast.sound) "With sound" else "Without sound", style = MaterialTheme.typography.bodySmall)
+            }
+            TextButton({ CastService.stop(c) }) { Text("Stop") }
+        }
     }
 }

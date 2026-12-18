@@ -43,6 +43,8 @@ fun QueueScreen(toVideos: () -> Unit) {
     }
     // While a row is dragged, its new place is shown here first and sent to the TV when it is dropped.
     var order by remember { mutableStateOf(queue.items) }
+    // Who added a video matters only when more than one phone or computer did.
+    val many = queue.items.map { it.dev }.filter { it.isNotEmpty() }.distinct().size > 1
     var held by remember { mutableStateOf<String?>(null) }
     var shift by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(queue, held) { if (held == null) order = queue.items }
@@ -108,9 +110,9 @@ fun QueueScreen(toVideos: () -> Unit) {
                                 },
                             )
                         }.padding(12.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant) else Spacer(Modifier.width(12.dp))
-                        Column(Modifier.weight(1f).padding(vertical = 8.dp).alpha(if (played) 0.55f else 1f)) {
+                        Column(Modifier.weight(1f).padding(vertical = 8.dp).alpha(if (played) 0.7f else 1f)) {
                             Text(i.title, fontWeight = if (cur) FontWeight.SemiBold else FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            val sub = listOfNotNull(if (cur && player.on) "Now playing" else if (cur) "Stopped here" else if (played) "Played" else null, if (i.ms > 0) clock(i.ms) else null, if (i.dev.isEmpty()) "Link" else if (i.dev != Tv.me) i.from else null)
+                            val sub = listOfNotNull(if (cur && player.on) "Now playing" else if (cur) "Stopped here" else if (played) "Played" else null, if (i.ms > 0) clock(i.ms) else null, if (i.dev.isEmpty()) "Link" else if (i.dev != Tv.me && many) i.from else null)
                             if (sub.isNotEmpty()) Text(sub.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (cur && player.on) Icon(Icons.Rounded.GraphicEq, null, Modifier.padding(8.dp), tint = MaterialTheme.colorScheme.primary)

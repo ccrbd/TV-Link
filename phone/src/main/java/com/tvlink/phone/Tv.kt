@@ -407,6 +407,8 @@ object Tv {
     fun remove(ids: List<String>) { send("remove", "ids" to JSONArray(ids)) }
     fun clear() { send("clear") }
     fun play(a: String, v: Long = 0) { send("player", "a" to a, "v" to v) }
+    /** Tries to connect now instead of waiting for the next try. */
+    fun retry() { hurry.trySend(Unit) }
     fun key(k: String) { send("key", "k" to k) }
     /** A touch on the TV screen: [a] is down, move or up; [x] and [y] go from 0 to 1 across the screen. */
     fun touch(a: String, x: Float, y: Float) { send("touch", "a" to a, "x" to x.toDouble(), "y" to y.toDouble()) }

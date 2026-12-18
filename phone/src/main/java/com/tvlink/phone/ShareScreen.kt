@@ -36,9 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
-/** Show this phone's screen on the TV: start, stop, and whether the sound goes too. */
+/** Show this phone's screen on the TV: start, stop, and whether the sound goes too. Shown in a sheet from the Remote. */
 @Composable
-fun ShareScreenCard() {
+fun CastPanel() {
     val c = LocalContext.current
     val prefs = remember { c.getSharedPreferences("ui", 0) }
     val cast by CastService.state.collectAsState()
@@ -51,8 +51,8 @@ fun ShareScreenCard() {
     }
     fun ask() = capture.launch(c.getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent())
     val mic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ask() }
-    Card(Modifier.fillMaxWidth().padding(vertical = 8.dp), colors = if (cast.on) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors()) {
-        Column(Modifier.padding(16.dp)) {
+    run {
+        Column {
             if (cast.on || cast.starting) {
                 Text(if (cast.on) "This phone is showing on ${Tv.name.value}" else "Starting…", style = MaterialTheme.typography.titleMedium)
                 if (cast.on) Text(if (cast.sound) "With sound from apps that allow it" else "Without sound", style = MaterialTheme.typography.bodySmall)
@@ -70,6 +70,7 @@ fun ShareScreenCard() {
                 Button({
                     if (sound && canSound && c.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) mic.launch(Manifest.permission.RECORD_AUDIO) else ask()
                 }, Modifier.padding(top = 10.dp).fillMaxWidth(), enabled = link == Link.ON) { Icon(Icons.Rounded.ScreenShare, null); Spacer(Modifier.width(8.dp)); Text("Show this phone") }
+                if (link != Link.ON) Text("Not connected to the TV.", Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 if (cast.msg.isNotEmpty()) Text(cast.msg, Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
         }
