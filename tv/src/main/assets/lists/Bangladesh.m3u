@@ -1,0 +1,47 @@
+#EXTM3U
+# Built into TV Link. Direct streams: public links found and checked 2026-12-18 (iptv-org list, channels own servers).
+# Web channels (tvlink-web="1"): the channel own live page (YouTube, BTV), opened full screen in the TV browser.
+#EXTINF:-1 tvlink-web="1" tvg-logo="https://yt3.googleusercontent.com/54prTx28YpPxSpk_PfJGuOfQgcZbNdvbfk0adGePrAvINO4Mo9_bw3j-J4seXn6hNGuMr1ck=s176-c-k-c0x00ffffff-no-rj" group-title="News",Jamuna TV
+https://m.youtube.com/@jamunatvbd/live
+#EXTINF:-1 tvlink-web="1" tvg-logo="https://yt3.googleusercontent.com/8Q8MCd6ypr2Hzbp60VE_stJPl063kQYfeTxdIQkAXRfhdzxByLl0sJYHsk43uTM4W_cOzwcbPQ=s176-c-k-c0x00ffffff-no-rj" group-title="News",Channel 24
+https://m.youtube.com/@Channel24Digital/live
+#EXTINF:-1 tvlink-web="1" tvg-logo="https://yt3.googleusercontent.com/JO8MicN497ze8WVXcu-wmA2WAMqhO8UIQhslV3VhiRu1kaQU3r9nOB4IVkmUt0ALC23DVSSp=s176-c-k-c0x00ffffff-no-rj" group-title="News",Independent TV
+https://m.youtube.com/@independenttelevision/live
+#EXTINF:-1 tvlink-web="1" tvg-logo="https://yt3.googleusercontent.com/M8Rqad6_uN86mMSvd9KGkE5G2mrVAgvfTV-VCsQb6jhfF5hEbcQCEJiInih4wb2fMQ_RG7Ku=s176-c-k-c0x00ffffff-no-rj" group-title="News",Ekattor TV
+https://m.youtube.com/@ekattortelevision/live
+#EXTINF:-1 tvlink-web="1" tvg-logo="https://yt3.googleusercontent.com/ytc/AIdro_mcjICfjqYwOn4eljNmtsZLBpOmW0t0JlzJUhXSslAkBVo=s176-c-k-c0x00ffffff-no-rj" group-title="News",DBC News
+https://m.youtube.com/@dbcnewstv/live
+#EXTINF:-1 tvlink-web="1" tvg-logo="https://yt3.googleusercontent.com/66cO7vPXs2Xssf6fq2cn90oDsJ3OFMThb57qfRkRMjaSqg3ouTG6m9WQKZFg6GmUS5G8wkPu7ik=s176-c-k-c0x00ffffff-no-rj" group-title="News",Ekhon TV
+https://m.youtube.com/@EkhonTV/live
+#EXTINF:-1 tvlink-web="1" tvg-logo="https://yt3.googleusercontent.com/ytc/AIdro_lznWhV194D6rfuuCsBIe8SS11AMjZ3H-AbQxhpuxfys8M=s176-c-k-c0x00ffffff-no-rj" group-title="News",BanglaVision News
+https://m.youtube.com/@banglavisionnews/live
+#EXTINF:-1 tvlink-web="1" tvg-logo="https://yt3.googleusercontent.com/Mntwmr7Ord5P5GIKfd5jFM3pwgFEoEPxAz6RkDC2QsAqG4SC7mkY0BGHs_ZwgvzPSkY1v0EH5DE=s176-c-k-c0x00ffffff-no-rj" group-title="News",ATN News
+https://m.youtube.com/@atnnewsltd/live
+#EXTINF:-1 tvg-logo="https://www.jagobd.com/wp-content/uploads/2019/11/NAN-TV-Logo-02.png" group-title="News",NAN TV
+https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/nantv.stream/live-orgin/nantv.stream/playlist.m3u8
+#EXTINF:-1 tvlink-web="1" group-title="BTV",BTV
+https://www.btvlive.gov.bd/channel/BTV
+#EXTINF:-1 tvlink-web="1" group-title="BTV",BTV News
+https://www.btvlive.gov.bd/channel/BTV-News
+#EXTINF:-1 tvlink-web="1" group-title="BTV",BTV Chattogram
+https://www.btvlive.gov.bd/channel/BTV-Chattogram
+#EXTINF:-1 tvlink-web="1" group-title="BTV",Sangsad TV
+https://www.btvlive.gov.bd/channel/Sangsad-Television
+#EXTINF:-1 tvg-logo="https://i.imgur.com/lRpkGHj.png" group-title="Entertainment",Ekushey TV (ETV)
+https://ekusheyserver.com/etvlivesn.m3u8
+#EXTINF:-1 tvg-logo="https://i.imgur.com/yu8ugqt.png" group-title="Entertainment",RTV
+https://app24.jagobd.com.bd/c3VydmVyX8RpbEU9Mi8xNy8yMFDEEHGcfRgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcEdsEfeDeKiNkVN3PTOmdFseWRtaW51aiPhnPTI2/rtv-sg.stream/index.m3u8
+#EXTINF:-1 tvg-logo="https://i.imgur.com/gxL05Y4.png" group-title="Entertainment",Boishakhi TV
+https://boishakhi.sonarbanglatv.com/boishakhi/boishakhitv/index.m3u8
+#EXTINF:-1 tvg-logo="https://i.imgur.com/jkbo7Qe.png" group-title="Entertainment",Ananda TV
+https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/anandatv.stream/live-orgin/anandatv.stream/playlist.m3u8
+#EXTINF:-1 tvg-logo="https://www.channels.com.bd/storage/project_files/logo/2024-05-14a_n17156821814310.png" group-title="Entertainment",Channel S
+https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/channels.stream/live-orgin/channels.stream/playlist.m3u8
+#EXTINF:-1 tvg-logo="https://i.imgur.com/475qK5T.png" group-title="Entertainment",My TV
+https://app.ncare.live/c3VydmVyX8RpbEU9Mi8xNy8yMDE0GIDU6RgzQ6NTAgdEoaeFzbF92YWxIZTO0U0ezN1IzMyfvcGVMZEJCTEFWeVN3PTOmdFsaWRtaW51aiPhnPTI2/mytv-up-off.stream/live-orgin/mytv-up-off.stream/playlist.m3u8
+#EXTINF:-1 tvg-logo="https://www.jagobd.com/wp-content/uploads/2024/10/matribhumi.jpg" group-title="Entertainment",Matribhumi TV
+http://live.playmax.live/matribhumi/index.m3u8
+#EXTINF:-1 tvg-logo="https://www.jagobd.com/wp-content/uploads/2016/02/moviebangla.jpg" group-title="Movies",Movie Bangla
+http://alvetv.com/moviebanglatv/8080/index.m3u8
+#EXTINF:-1 tvg-logo="https://i.imgur.com/vIJTVia.png" group-title="Religious",Madani Channel Bangla
+https://streaming.madanichannel.tv/static/streaming-playlists/hls/d3e49b76-ac06-4689-a641-9200445b647f/master.m3u8

@@ -92,7 +92,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
         if (s.method == NanoHTTPD.Method.POST) return when (s.uri) {
             "/api/update" -> json(JSONObject().put("result", Updater.install(c, s.inputStream, length(s))))
             "/api/lib" -> {
-                val b = body(s)
+                val b = body(s, 4_000_000) // a channel list from the phone can be large
                 val e = if (b.optString("op") == "tmdb") Tmdb.setKey(b.optString("key")) else Lib.change(b)
                 json(Lib.home().put("tmdb", Tmdb.on).put("error", e))
             }
@@ -180,8 +180,8 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
     }
 
     private fun length(s: NanoHTTPD.IHTTPSession) = s.headers["content-length"]?.toLongOrNull() ?: 0L
-    private fun body(s: NanoHTTPD.IHTTPSession): JSONObject {
-        val n = length(s); require(n in 1..65_536) { "bad body size $n" }
+    private fun body(s: NanoHTTPD.IHTTPSession, max: Int = 65_536): JSONObject {
+        val n = length(s); require(n in 1..max) { "bad body size $n" }
         val b = ByteArray(n.toInt()); var off = 0; val i: InputStream = s.inputStream
         while (off < b.size) { val r = i.read(b, off, b.size - off); if (r < 0) throw IOException("body ended early"); off += r }
         return JSONObject(String(b))
@@ -250,8 +250,9 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
                 // The channels of one list (and group) around the chosen one, so up and down go through them.
                 val all = Lib.channels(o.optString("l"), false).optJSONArray("channels") ?: return "That list is not on the TV"
                 val g = o.optString("group")
-                val list = (0 until all.length()).map { all.getJSONObject(it) }.filter { g.isEmpty() || it.optString("group") == g }
-                    .map { Live.Ch(it.optString("name").ifEmpty { "Channel" }, it.getString("url"), it.optString("logo"), it.optString("group")) }
+                // Channels that did not work when last tried are skipped, unless one is chosen.
+                val list = (0 until all.length()).map { all.getJSONObject(it) }.filter { (g.isEmpty() || it.optString("group") == g) && (!it.optBoolean("dead") || it.optString("url") == o.optString("url")) }
+                    .map { Live.Ch(it.optString("name").ifEmpty { "Channel" }, it.getString("url"), it.optString("logo"), it.optString("group"), Lib.isWeb(it)) }
                 val i = list.indexOfFirst { it.url == o.optString("url") }
                 if (i < 0) return "That channel is no longer in the list"
                 Playback.channel(c, list, i)

@@ -31,6 +31,12 @@ object Lib {
     private val recent = ArrayList<Place>() // folders opened lately
     private val recentCh = ArrayList<JSONObject>() // channels played lately
     private val counts = HashMap<String, Int>() // channels in each list
+    private val checked = HashMap<String, Long>() // when each list's channels were last tried
+    private val builtinAdded = HashSet<String>() // lists that come with the app and were added once (a removed one stays removed)
+    private var builtinVer = 0
+    /** Raise when the lists in assets/lists change, so TVs get the new channels with the update. */
+    private const val BUILTIN = 1
+    private var app: Context? = null
     private var file: File? = null
     private var chDir: File? = null
     private val disk = Executors.newSingleThreadExecutor()
@@ -39,12 +45,13 @@ object Lib {
     }
 
     @Synchronized fun init(c: Context) {
+        app = c.applicationContext
         file = File(c.filesDir, "library.json"); chDir = File(c.filesDir, "channels").apply { mkdirs() }
         runCatching {
             val f = file!!
             if (!f.exists()) {
                 // The ISP's file server the owner uses; more can be added from the phone.
-                servers.add(Place("ISP files", "https://fs.plus.net.bd/")); save(); return
+                servers.add(Place("ISP files", "https://fs.plus.net.bd/")); save(); return@runCatching
             }
             val o = JSONObject(f.readText())
             fun places(k: String, to: MutableList<Place>) = o.optJSONArray(k)?.objects()?.forEach { to.add(Place(it.getString("name"), it.getString("url"))) }
@@ -54,9 +61,24 @@ object Lib {
             o.optJSONArray("favs")?.objects()?.forEach { favs[it.getString("url")] = it }
             o.optJSONArray("watched")?.let { a -> for (i in 0 until a.length()) watched.add(a.getString(i)) }
             o.optJSONObject("counts")?.let { c2 -> c2.keys().forEach { k -> counts[k] = c2.getInt(k) } }
+            o.optJSONObject("checked")?.let { c2 -> c2.keys().forEach { k -> checked[k] = c2.getLong(k) } }
+            o.optJSONArray("builtinAdded")?.let { a -> for (i in 0 until a.length()) builtinAdded.add(a.getString(i)) }
+            builtinVer = o.optInt("builtinVer")
             o.optJSONObject("folders")?.let { f2 -> f2.keys().forEach { k -> f2.getJSONArray(k).let { folders[k] = intArrayOf(it.getInt(0), it.getInt(1)) } } }
         }.onFailure { Log.add("library could not be read: $it") }
+        if (builtinVer < BUILTIN) runCatching {
+            // Channel lists that come with the app: no computer or server is needed to get them.
+            for (n in c.assets.list("lists").orEmpty().filter { it.endsWith(".m3u") }) {
+                val url = "builtin:" + n.removeSuffix(".m3u")
+                if (url in builtinAdded && lists.none { it.url == url }) continue
+                store(n.removeSuffix(".m3u"), url, builtinText(url) ?: continue)
+                builtinAdded.add(url)
+            }
+            builtinVer = BUILTIN; save()
+        }.onFailure { Log.add("built-in channel lists not added: $it") }
     }
+
+    private fun builtinText(url: String) = runCatching { app!!.assets.open("lists/" + url.removePrefix("builtin:") + ".m3u").bufferedReader().use { it.readText() } }.getOrNull()
 
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
     private fun Place.json() = JSONObject().put("name", name).put("url", url)
@@ -65,7 +87,8 @@ object Lib {
         val o = JSONObject().put("servers", JSONArray(servers.map { it.json() })).put("lists", JSONArray(lists.map { it.json() }))
             .put("recent", JSONArray(recent.map { it.json() })).put("mine", JSONArray(mine)).put("recentCh", JSONArray(recentCh))
             .put("favs", JSONArray(favs.values.toList())).put("watched", JSONArray(watched.toList()))
-            .put("counts", JSONObject(counts as Map<*, *>))
+            .put("counts", JSONObject(counts as Map<*, *>)).put("checked", JSONObject(checked as Map<*, *>))
+            .put("builtinAdded", JSONArray(builtinAdded.toList())).put("builtinVer", builtinVer)
             .put("folders", JSONObject().apply { folders.forEach { (k, v) -> put(k, JSONArray().put(v[0]).put(v[1])) } })
         val s = o.toString(); val f = file ?: return
         disk.execute { runCatching { f.replaceText(s) }.onFailure { Log.add("library not saved: $it") } }
@@ -84,7 +107,9 @@ object Lib {
 
     fun change(o: JSONObject): String {
         val url = o.optString("url").trim()
-        if (o.getString("op") == "list+") return addList(o.optString("name").trim(), url) // fetches first, without holding the library
+        // These fetch or try channels first, without holding the library.
+        if (o.getString("op") == "list+") return if (o.has("text")) addText(o.optString("name").trim(), o.getString("text")) else addList(o.optString("name").trim(), url)
+        if (o.getString("op") == "check") return check(url)
         synchronized(this) { return changeNow(o, url) }
     }
 
@@ -96,14 +121,14 @@ object Lib {
                 if (servers.none { it.url == dir }) servers.add(Place(o.optString("name").trim().ifEmpty { URI(dir).host ?: dir }.take(60), dir))
             }
             "server-" -> servers.removeAll { it.url == url }
-            "list-" -> { lists.removeAll { it.url == url }; counts.remove(url); channelFile(url).delete() }
+            "list-" -> { lists.removeAll { it.url == url }; counts.remove(url); checked.remove(url); channelFile(url).delete() }
             "ch+" -> {
                 val u = web(url) ?: return "That is not a web address"
                 if (mine.none { it.optString("url") == u }) mine.add(JSONObject().put("name", o.optString("name").trim().ifEmpty { "Channel ${mine.size + 1}" }.take(100)).put("url", u))
             }
             "ch-" -> { mine.removeAll { it.optString("url") == url }; recentCh.removeAll { it.optString("url") == url } }
             "fav+" -> favs[url] = JSONObject().put("url", url).put("title", o.optString("title").take(200)).put("kind", o.optString("kind"))
-                .put("logo", o.optString("logo").take(500)).put("group", o.optString("group").take(100))
+                .put("logo", o.optString("logo").take(500)).put("group", o.optString("group").take(100)).put("web", o.optBoolean("web"))
             "fav-" -> favs.remove(url)
             "seen" -> {
                 val a = o.optJSONArray("urls") ?: JSONArray().put(url)
@@ -285,17 +310,79 @@ object Lib {
             if (mine.none { it.optString("url") == u }) mine.add(JSONObject().put("name", name.ifEmpty { "Channel ${mine.size + 1}" }.take(100)).put("url", u))
             save(); return ""
         }
-        val ch = m3u(text, u)
+        return store(name.ifEmpty { URI(u).host ?: "Channels" }, u, text)
+    }
+
+    /** A list sent from the phone as text (a file on the phone): kept by its name, so sending it again replaces it. */
+    private fun addText(name: String, text: String): String {
+        val n = name.ifEmpty { "My list" }.take(60)
+        return store(n, "file:$n", text)
+    }
+
+    private fun store(name: String, url: String, text: String): String {
+        val ch = m3u(text, if (url.startsWith("http")) url else "http://localhost/")
         if (ch.isEmpty()) return "No channels found in that list"
         synchronized(this) {
-            channelFile(u).replaceText(JSONArray(ch).toString())
-            counts[u] = ch.size
-            if (lists.none { it.url == u }) lists.add(Place(name.ifEmpty { URI(u).host ?: "Channels" }.take(60), u))
+            channelFile(url).replaceText(JSONArray(ch).toString())
+            counts[url] = ch.size; checked.remove(url)
+            if (lists.none { it.url == url }) lists.add(Place(name.take(60), url))
             save()
         }
         Log.add("live TV list $name: ${ch.size} channels")
+        tryLater(url)
         return ""
     }
+
+    // ---- which channels work ----
+
+    private val trying = HashSet<String>()
+
+    /** Tries the list's channels in the background, unless that was done in the last hours. */
+    private fun tryLater(url: String, hours: Int = 0) {
+        synchronized(this) {
+            if (url in trying || System.currentTimeMillis() - (checked[url] ?: 0) < hours * 3_600_000L) return
+            trying.add(url)
+        }
+        Thread { runCatching { check(url) }; synchronized(this) { trying.remove(url) } }.start()
+    }
+
+    /** Tries every channel of a list (a few at a time) and marks the ones that do not answer now. Web pages are not tried. */
+    fun check(url: String): String {
+        val f = channelFile(url)
+        val all = synchronized(this) { f.takeIf { it.exists() }?.let { runCatching { JSONArray(it.readText()).objects() }.getOrNull() } } ?: return "That list is not on the TV"
+        val pool = Executors.newFixedThreadPool(8)
+        val res = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+        try {
+            pool.invokeAll(all.filter { !isWeb(it) }.map { o -> java.util.concurrent.Callable { res[o.getString("url")] = works(o.getString("url")) } }, 45, java.util.concurrent.TimeUnit.SECONDS)
+        } finally { pool.shutdownNow() }
+        synchronized(this) {
+            for (o in all) if (!isWeb(o)) o.put("dead", res[o.getString("url")] == false) // not answered in time: left as it was
+            f.replaceText(JSONArray(all).toString())
+            checked[url] = System.currentTimeMillis(); save()
+        }
+        Log.add("live TV list checked: ${res.values.count { it }} of ${res.size} channels work")
+        return ""
+    }
+
+    /** A stream answers with a playlist or video data. */
+    private fun works(u: String): Boolean = runCatching {
+        val con = (URL(u).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 7000; readTimeout = 8000; instanceFollowRedirects = true
+            setRequestProperty("User-Agent", "VLC/3.0.20 LibVLC/3.0.20")
+        }
+        try {
+            if (con.responseCode !in 200..299) return@runCatching false
+            val b = ByteArray(1024); var n = 0
+            con.inputStream.use { s -> while (n < b.size) { val r = s.read(b, n, b.size - n); if (r < 0) break; n += r } }
+            val head = String(b, 0, n, Charsets.ISO_8859_1).trimStart('\uFEFF', ' ', '\r', '\n')
+            n > 0 && (head.startsWith("#EXTM3U") || b[0] == 0x47.toByte() || !head.startsWith("<"))
+        } finally { con.disconnect() }
+    }.getOrDefault(false)
+
+    private val WEB_HOSTS = Regex("(^|\\.)(youtube\\.com|youtu\\.be|facebook\\.com|fb\\.watch|btvlive\\.gov\\.bd)$", RegexOption.IGNORE_CASE)
+    /** A web page that shows the channel (YouTube live, BTV's site), opened in the TV browser instead of the player. */
+    fun isWeb(o: JSONObject) = o.optBoolean("web") || webHost(o.optString("url"))
+    fun webHost(u: String) = runCatching { WEB_HOSTS.containsMatchIn(URI(u).host ?: "") }.getOrDefault(false)
 
     private val ATTR = Regex("([\\w-]+)=\"([^\"]*)\"")
     private fun m3u(text: String, from: String): List<JSONObject> {
@@ -306,7 +393,8 @@ object Lib {
                 l.startsWith("#EXTINF", true) -> {
                     val attrs = ATTR.findAll(l.substringBefore(',', l)).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
                     info = JSONObject().put("name", l.substringAfterLast("\",", l.substringAfter(',', "")).substringAfter(',').trim().ifEmpty { attrs["tvg-name"] ?: "" }.take(120))
-                        .put("logo", attrs["tvg-logo"].orEmpty().take(500)).put("group", (attrs["group-title"] ?: group).take(100))
+                        .put("logo", attrs["tvg-logo"].orEmpty().take(500)).put("group", (attrs["group-title"] ?: group).substringBefore(';').take(100))
+                        .apply { if (attrs["tvlink-web"] == "1") put("web", true) }
                 }
                 l.startsWith("#EXTGRP:", true) -> group = l.substringAfter(':').trim()
                 l.isEmpty() || l.startsWith("#") -> {}
@@ -315,7 +403,7 @@ object Lib {
                     if (web(u) != null) {
                         val i = info ?: JSONObject().put("name", "Channel ${out.size + 1}").put("logo", "").put("group", group)
                         if (i.optString("name").isEmpty()) i.put("name", "Channel ${out.size + 1}")
-                        out.add(i.put("url", u))
+                        out.add(i.put("url", u).apply { if (webHost(u)) put("web", true) })
                     }
                     info = null
                     if (out.size >= 20_000) return out
@@ -327,24 +415,29 @@ object Lib {
 
     /** The channels of one list ("mine" for the ones added one by one, "fav" for favourites, "recent"), with favourites marked. */
     fun channels(list: String, fresh: Boolean): JSONObject {
-        if (fresh && lists.any { it.url == list }) {
-            val name = synchronized(this) { lists.first { it.url == list }.name }
-            val e = addList(name, list); if (e.isNotEmpty()) return JSONObject().put("error", e)
-        }
+        val name = synchronized(this) { lists.firstOrNull { it.url == list }?.name }
+        if (fresh && name != null) {
+            val e = when {
+                list.startsWith("builtin:") -> builtinText(list)?.let { store(name, list, it) } ?: "That list is no longer in the app"
+                list.startsWith("file:") -> check(list)
+                else -> addList(name, list)
+            }
+            if (e.isNotEmpty()) return JSONObject().put("error", e)
+        } else if (name != null) tryLater(list, 6)
         synchronized(this) {
             val l: List<JSONObject> = when (list) {
                 "mine" -> mine.map { JSONObject(it.toString()).put("logo", "").put("group", "") }
-                "fav" -> favs.values.filter { it.optString("kind") == "channel" }.map { JSONObject().put("name", it.optString("title")).put("url", it.getString("url")).put("logo", it.optString("logo")).put("group", it.optString("group")) }
+                "fav" -> favs.values.filter { it.optString("kind") == "channel" }.map { JSONObject().put("name", it.optString("title")).put("url", it.getString("url")).put("logo", it.optString("logo")).put("group", it.optString("group")).put("web", it.optBoolean("web")) }
                 "recent" -> recentCh.map { JSONObject(it.toString()) }
                 else -> channelFile(list).takeIf { it.exists() }?.let { f -> runCatching { JSONArray(f.readText()).objects() }.getOrNull() } ?: return JSONObject().put("error", "That list is not on the TV")
             }
-            return JSONObject().put("channels", JSONArray(l.map { it.put("fav", it.optString("url") in favs) }))
+            return JSONObject().put("channels", JSONArray(l.map { it.put("fav", it.optString("url") in favs).put("web", isWeb(it)) })).put("checked", checked[list] ?: 0).put("trying", list in trying)
         }
     }
 
-    @Synchronized fun playedChannel(name: String, url: String, logo: String, group: String) {
+    @Synchronized fun playedChannel(name: String, url: String, logo: String, group: String, web: Boolean) {
         recentCh.removeAll { it.optString("url") == url }
-        recentCh.add(0, JSONObject().put("name", name).put("url", url).put("logo", logo).put("group", group))
+        recentCh.add(0, JSONObject().put("name", name).put("url", url).put("logo", logo).put("group", group).put("web", web))
         while (recentCh.size > 15) recentCh.removeAt(recentCh.size - 1)
         save()
     }
@@ -352,7 +445,9 @@ object Lib {
 
 /** The channels around the one playing, so the remote's up and down (and next and previous) change the channel. */
 object Live {
-    class Ch(val name: String, val url: String, val logo: String, val group: String)
+    class Ch(val name: String, val url: String, val logo: String, val group: String, val web: Boolean = false)
+    /** A web channel is showing in the TV browser. */
+    @Volatile var webOn = false
     private var list: List<Ch> = emptyList()
     private var at = 0
 

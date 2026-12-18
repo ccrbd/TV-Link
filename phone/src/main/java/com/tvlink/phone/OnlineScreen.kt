@@ -4,6 +4,9 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.LruCache
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.draw.alpha
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -334,7 +337,7 @@ private fun natural(a: String, b: String): Int {
 }
 
 @Composable
-private fun AddDialog(title: String, nameHint: String, urlHint: String, ok: String, note: String = "", done: (String, String?) -> Unit) {
+private fun AddDialog(title: String, nameHint: String, urlHint: String, ok: String, note: String = "", other: Pair<String, () -> Unit>? = null, done: (String, String?) -> Unit) {
     var name by rememberSaveable { mutableStateOf("") }
     var url by rememberSaveable { mutableStateOf("") }
     val good = url.trim().let { it.startsWith("http://", true) || it.startsWith("https://", true) }
@@ -345,7 +348,8 @@ private fun AddDialog(title: String, nameHint: String, urlHint: String, ok: Stri
             OutlinedTextField(url, { url = it }, Modifier.fillMaxWidth(), placeholder = { Text(urlHint) }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 isError = url.isNotBlank() && !good, supportingText = { if (url.isNotBlank() && !good) Text("Starts with http:// or https://") })
         }
-    }, confirmButton = { TextButton({ done(name.trim(), url.trim()) }, enabled = good) { Text(ok) } }, dismissButton = { TextButton({ done("", null) }) { Text("Cancel") } })
+    }, confirmButton = { TextButton({ done(name.trim(), url.trim()) }, enabled = good) { Text(ok) } },
+        dismissButton = { Row { other?.let { (t, f) -> TextButton(f) { Text(t) } }; TextButton({ done("", null) }) { Text("Cancel") } } })
 }
 
 // ---- live TV ----
@@ -368,6 +372,7 @@ private fun LivePane() {
     var adding by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var drop by remember { mutableStateOf<JSONObject?>(null) }
+    var trying by remember { mutableStateOf(false) }
     LaunchedEffect(link, tick) { if (link == Link.ON) Tv.lib("/api/lib")?.let { home = it } }
     val h = home
     val lists = h?.optJSONArray("lists").objs()
@@ -377,11 +382,17 @@ private fun LivePane() {
         lists.forEach { add(it.getString("url") to "${it.getString("name")} (${it.optInt("count")})") }
     }
     val sel = list.takeIf { l -> tabs.any { it.first == l } } ?: tabs.getOrNull(3)?.first ?: tabs.getOrNull(2)?.first ?: "fav"
+    val isList = lists.any { it.getString("url") == sel }
     LaunchedEffect(sel, tick, link) {
         if (link != Link.ON) return@LaunchedEffect
         failed = ""
         val r = Tv.lib("/api/ch?l=" + Uri.encode(sel) + if (fresh) "&r=1" else ""); fresh = false
-        if (r == null) failed = "The TV did not answer" else if (r.has("error")) failed = r.getString("error") else chans = r.optJSONArray("channels").objs()
+        if (r == null) failed = "The TV did not answer" else if (r.has("error")) failed = r.getString("error") else {
+            // Channels that did not answer when the TV last tried them go to the end.
+            chans = r.optJSONArray("channels").objs().sortedBy { it.optBoolean("dead") }
+            trying = r.optBoolean("trying")
+            if (trying) { kotlinx.coroutines.delay(15_000); tick++ } // the TV is trying them now: look again soon
+        }
     }
     fun change(o: JSONObject, after: () -> Unit = {}) = scope.launch {
         busy = true
@@ -404,6 +415,7 @@ private fun LivePane() {
         }
         if ((all?.size ?: 0) > 12) SearchField(q, "Search ${all!!.size} channels", Modifier.padding(16.dp, 4.dp)) { q = it }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (trying && !busy) Text("The TV is checking which channels work…", Modifier.padding(16.dp, 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         val shown = remember(all, group, q) { all.orEmpty().filter { (group.isEmpty() || it.optString("group") == group) && matches(q, it.optString("name"), it.optString("group")) } }
         val st = rememberLazyListState()
         Box(Modifier.fillMaxSize()) {
@@ -422,29 +434,41 @@ private fun LivePane() {
                     }
                     else -> items(shown, { it.getString("url") + it.optString("group") + it.optString("name") }) { ch ->
                         val fav = ch.optBoolean("fav")
+                        val dead = ch.optBoolean("dead"); val web = ch.optBoolean("web")
                         var menu by remember { mutableStateOf(false) }
                         Box {
-                            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { Tv.live(sel, if (sel.startsWith("http")) group else "", ch.getString("url"), ch.optString("name")) }, onLongClick = { menu = true })
+                            Row(Modifier.fillMaxWidth().combinedClickable(onClick = { Tv.live(sel, if (isList) group else "", ch.getString("url"), ch.optString("name")) }, onLongClick = { menu = true })
                                 .padding(16.dp, 6.dp, 4.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Logo(ch.optString("logo"), ch.optString("name"))
-                                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                                Box(Modifier.alpha(if (dead) 0.4f else 1f)) { Logo(ch.optString("logo"), ch.optString("name")) }
+                                Column(Modifier.padding(start = 12.dp).weight(1f).alpha(if (dead) 0.55f else 1f)) {
                                     Text(ch.optString("name"), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    if (ch.optString("group").isNotEmpty() && group.isEmpty()) Text(ch.optString("group"), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                                    val about = listOfNotNull(
+                                        "Not working now".takeIf { dead },
+                                        ("Live page on " + host(ch.getString("url"))).takeIf { web },
+                                        ch.optString("group").takeIf { it.isNotEmpty() && group.isEmpty() },
+                                    ).joinToString(" · ")
+                                    if (about.isNotEmpty()) Text(about, style = MaterialTheme.typography.bodySmall, color = if (dead) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                                 }
-                                IconButton({ change(JSONObject().put("op", if (fav) "fav-" else "fav+").put("url", ch.getString("url")).put("title", ch.optString("name")).put("kind", "channel").put("logo", ch.optString("logo")).put("group", ch.optString("group"))) }) {
+                                IconButton({ change(JSONObject().put("op", if (fav) "fav-" else "fav+").put("url", ch.getString("url")).put("title", ch.optString("name")).put("kind", "channel").put("logo", ch.optString("logo")).put("group", ch.optString("group")).put("web", web)) }) {
                                     Icon(if (fav) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (fav) "Remove from favourites" else "Add to favourites", tint = if (fav) MaterialTheme.colorScheme.primary else LocalContentColor.current)
                                 }
                             }
                             DropdownMenu(menu, { menu = false }) {
                                 if (sel == "mine") DropdownMenuItem({ Text("Remove this channel") }, { menu = false; change(JSONObject().put("op", "ch-").put("url", ch.getString("url"))) })
-                                DropdownMenuItem({ Text("Add to the queue") }, { menu = false; Tv.playFiles(listOf(JSONObject().put("url", ch.getString("url")).put("title", ch.optString("name"))), "end") })
+                                if (!web) DropdownMenuItem({ Text("Add to the queue") }, { menu = false; Tv.playFiles(listOf(JSONObject().put("url", ch.getString("url")).put("title", ch.optString("name"))), "end") })
                             }
                         }
                     }
                 }
-                if (sel.startsWith("http") && all != null) item("upd") {
-                    Row(Modifier.padding(horizontal = 8.dp)) {
-                        TextButton({ fresh = true; chans = null; tick++ }) { Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Text("Get this list again", Modifier.padding(start = 6.dp)) }
+                if (isList && all != null) item("upd") {
+                    val dead = all.count { it.optBoolean("dead") }
+                    Column(Modifier.padding(horizontal = 8.dp)) {
+                        if (dead > 0) Text("$dead channel${if (dead == 1) "" else "s"} did not work when the TV last tried. Links like these often stop; get the list again later.",
+                            Modifier.padding(8.dp, 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row {
+                            if (sel.startsWith("http") || sel.startsWith("builtin:")) TextButton({ fresh = true; chans = null; tick++ }) { Icon(Icons.Rounded.Refresh, null, Modifier.size(18.dp)); Text("Get this list again", Modifier.padding(start = 6.dp)) }
+                            TextButton({ change(JSONObject().put("op", "check").put("url", sel)) }, enabled = !busy) { Text("Check channels") }
+                        }
                         TextButton({ drop = lists.firstOrNull { it.getString("url") == sel } }) { Text("Remove this list") }
                     }
                 }
@@ -452,8 +476,25 @@ private fun LivePane() {
             ScrollBar(st)
         }
     }
+    // A channel list file on the phone: read here and sent to the TV, which keeps it.
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            val (name, text) = withContext(Dispatchers.IO) {
+                runCatching {
+                    val n = c.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cu -> if (cu.moveToFirst()) cu.getString(0) else null } ?: "My list"
+                    val t = c.contentResolver.openInputStream(uri)!!.use { s -> String(s.readNBytesCompat(3_500_000), Charsets.UTF_8) }
+                    n.substringBeforeLast('.') to t
+                }.getOrElse { "" to "" }
+            }
+            if (text.isEmpty()) { Tv.messages.tryEmit("That file could not be read"); return@launch }
+            if (!text.contains("#EXTINF", true) && !text.contains("http")) { Tv.messages.tryEmit("That is not a channel list (M3U)"); return@launch }
+            change(JSONObject().put("op", "list+").put("name", name).put("text", text)) { list = "file:" + name.take(60) }
+        }
+    }
     if (adding) AddDialog("Add live TV", "Name, such as Bangla channels", "https://….m3u or ….m3u8", "Add",
-        "A channel list (M3U) adds all its channels. A link to one channel's stream adds it to My channels.") { n, u ->
+        "A channel list (M3U) adds all its channels. A link to one channel's stream adds it to My channels. The TV gets the list itself, so it keeps working without this phone.",
+        other = "Choose a file" to { adding = false; pick.launch(arrayOf("*/*")) }) { n, u ->
         adding = false
         if (u != null) change(JSONObject().put("op", "list+").put("name", n).put("url", u)) { list = if (lists.none { it.getString("url") == u }) u else list }
     }
@@ -558,4 +599,13 @@ private fun KeyDialog(on: Boolean, done: (String?) -> Unit) {
         }
     }, confirmButton = { TextButton({ done(k) }, enabled = k.length >= 16) { Text("Save") } },
         dismissButton = { Row { if (on) TextButton({ done("") }) { Text("Turn off") }; TextButton({ done(null) }) { Text("Cancel") } } })
+}
+
+private fun host(u: String) = runCatching { Uri.parse(u).host!!.removePrefix("www.").removePrefix("m.") }.getOrDefault("the web")
+
+/** At most [max] bytes (a list larger than that is cut, and the TV reads what came). */
+private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream(); val b = ByteArray(65536)
+    while (out.size() < max) { val n = read(b, 0, minOf(b.size, max - out.size())); if (n < 0) break; out.write(b, 0, n) }
+    return out.toByteArray()
 }

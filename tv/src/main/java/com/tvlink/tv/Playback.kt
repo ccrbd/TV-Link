@@ -87,9 +87,22 @@ object Playback {
     private fun live() = Queue.current()?.key?.startsWith("live:") == true
 
     /** Plays a live TV channel; [list] are the channels around it, for changing channel with the remote. */
-    fun channel(c: Context, list: List<Live.Ch>, i: Int) {
-        val ch = Live.start(list, i)
-        Lib.playedChannel(ch.name, ch.url, ch.logo, ch.group)
+    fun channel(c: Context, list: List<Live.Ch>, i: Int) = tune(c, Live.start(list, i))
+
+    /** The next or previous channel, asked from the TV browser showing a web channel. */
+    fun zap(c: Context, d: Int) { Log.add("channel ${if (d > 0) "up" else "down"} from the web page"); tune(c, Live.step(d) ?: return) }
+
+    /** A stream plays in the player; a web channel (YouTube live, BTV's site) opens full screen in the TV browser. */
+    private fun tune(c: Context, ch: Live.Ch) {
+        app = c.applicationContext
+        Lib.playedChannel(ch.name, ch.url, ch.logo, ch.group, ch.web)
+        Log.add("channel: ${ch.name}" + if (ch.web) " (web page)" else "")
+        if (ch.web) {
+            main.post { if (active) end() } // the player makes way
+            Live.webOn = true
+            WebActivity.channel(c, ch.url, ch.name)
+            return
+        }
         if (live()) Queue.swap(Live.item(ch)) else Queue.add(listOf(Live.item(ch)), "now")
         load(c)
     }
@@ -97,8 +110,7 @@ object Playback {
     private fun step(d: Int) {
         if (live()) {
             val ch = Live.step(d) ?: return run { peer?.post(JSONObject().put("c", "say").put("text", "No other channels in this list")) }
-            Lib.playedChannel(ch.name, ch.url, ch.logo, ch.group)
-            Queue.swap(Live.item(ch)); software = false; from = -1; freezes = 0; frozeAt = -1; begin()
+            tune(app, ch)
             return
         }
         if (Queue.step(d)) { software = false; from = -1; freezes = 0; frozeAt = -1; begin() }
@@ -116,6 +128,7 @@ object Playback {
         val i = Queue.current() ?: return end()
         if (Show.on) Show.stop() // a video ends the slideshow
         if (Cast.on) Cast.stop() // and screen sharing
+        if (Live.webOn) { Live.webOn = false; WebActivity.close(app) } // and a web channel
         active = true
         val p = peer
         if (p == null) {
@@ -225,7 +238,7 @@ object Playback {
                 Queue.current()?.let { val l = maxOf(length, time, 1); Positions.put(it.key, l, l); tell(it.key) }
                 if (Queue.step(1)) { software = false; from = -1; freezes = 0; frozeAt = -1; begin() } else end()
             }
-            "step" -> step(o.getInt("d"))
+            "step" -> { if (live()) Log.add("channel ${if (o.getInt("d") > 0) "up" else "down"} from the player"); step(o.getInt("d")) }
             "bye" -> {
                 if (active && o.has("time") && o.optString("id") == Queue.current()?.id && o.getLong("time") > 0) { time = o.getLong("time"); save() }
                 active = false; peer = null; starting = 0; main.removeCallbacks(watch); publish(idle)
