@@ -7,7 +7,7 @@ class App : Application() {
     override fun onCreate() {
         super.onCreate()
         keepCrashes()
-        Tv.init(this); OpenSubs.init(this); SubFolders.init(this)
+        Tv.init(this); OpenSubs.init(this); SubFolders.init(this); Buzz.init(this)
     }
 
     /** When the app crashes, what happened is kept and sent to the TV's log at the next connection. */

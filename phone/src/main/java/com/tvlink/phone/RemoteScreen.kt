@@ -1,6 +1,8 @@
 package com.tvlink.phone
 
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.focus.focusRequester
@@ -103,7 +105,7 @@ fun RemoteScreen() {
                 Key(Icons.AutoMirrored.Rounded.ArrowBack, "Back", "BACK")
                 Key(Icons.Rounded.Home, "Home", "HOME")
                 if (player.on) Key(if (player.state == "playing") Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (player.state == "playing") "Pause" else "Play", "") { Tv.play("toggle") }
-                else Key(Icons.Rounded.PlayArrow, "Play or pause", "PLAY_PAUSE")
+                else Key(Icons.Rounded.PlayArrow, "Play or pause", "PLAY_PAUSE", second = Icons.Rounded.Pause)
             }
         }
         VolumeBar(Modifier.padding(top = 16.dp, bottom = 16.dp).alpha(if (on) 1f else 0.4f))
@@ -135,7 +137,7 @@ private fun Banner(text: String, action: String, bad: Boolean, act: () -> Unit) 
 
 @Composable
 private fun RowScope.Tool(icon: ImageVector, label: String, lit: Boolean, act: () -> Unit) {
-    Surface(act, Modifier.weight(1f).height(64.dp), shape = RoundedCornerShape(16.dp),
+    Surface({ Buzz.tap(); act() }, Modifier.weight(1f).height(64.dp), shape = RoundedCornerShape(16.dp),
         color = if (lit) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null)
@@ -202,7 +204,7 @@ private fun LiveView(allowed: Boolean, on: Boolean, touch: Boolean) {
             fun at(p: Offset) = (p.x / size.width).coerceIn(0f, 1f) to (p.y / size.height).coerceIn(0f, 1f)
             awaitEachGesture {
                 val down = awaitFirstDown(); down.consume()
-                buzz.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                Buzz.tap()
                 finger = down.position
                 at(down.position).let { (x, y) -> Tv.touch("down", x, y) }
                 var sent = down.position; var sentAt = System.currentTimeMillis()
@@ -238,14 +240,17 @@ private fun LiveView(allowed: Boolean, on: Boolean, touch: Boolean) {
 /** Reacts when touched, not when let go, and repeats while held like a real remote. */
 @Composable
 private fun Modifier.press(label: String, key: String, repeat: Boolean, other: (() -> Unit)? = null): Modifier {
-    val scope = rememberCoroutineScope(); val buzz = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
     val act = rememberUpdatedState(other ?: { Tv.key(key) })
-    return semantics { contentDescription = label; role = Role.Button; onClick { act.value(); true } }.pointerInput(key, repeat) {
+    // Lights up at once while the finger is on it and fades after, so a press that took can be seen.
+    var down by remember { mutableStateOf(false) }
+    val glow by animateColorAsState(if (down) LocalContentColor.current.copy(alpha = 0.28f) else Color.Transparent, tween(if (down) 0 else 300), label = "press")
+    return semantics { contentDescription = label; role = Role.Button; onClick { act.value(); true } }.drawBehind { drawRect(glow) }.pointerInput(key, repeat) {
         awaitEachGesture {
             awaitFirstDown()
-            buzz.performHapticFeedback(HapticFeedbackType.TextHandleMove); act.value()
+            down = true; Buzz.tap(); act.value()
             val job: Job? = if (repeat) scope.launch { delay(450); while (true) { act.value(); delay(130) } } else null
-            try { waitForUpOrCancellation() } finally { job?.cancel() }
+            try { waitForUpOrCancellation() } finally { job?.cancel(); down = false }
         }
     }
 }
@@ -263,16 +268,16 @@ fun VolumeBar(modifier: Modifier = Modifier) {
     val now = (dragged?.roundToInt() ?: info.volume).coerceIn(0, max)
     Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            // Lit while muted, so one look shows whether the TV is silent.
+            FilledIconToggleButton(info.muted, { Buzz.tap(); Tv.key("MUTE") }, Modifier.padding(end = 6.dp).size(48.dp)) {
+                Icon(Icons.AutoMirrored.Rounded.VolumeOff, if (info.muted) "Sound on" else "Mute")
+            }
             Box(Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .press("Volume down", "", true) { dragged = Tv.volumeStep(-1).toFloat() }, Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.VolumeDown, null) }
             Slider(now.toFloat(), { n -> if (n.roundToInt() != dragged?.roundToInt()) Tv.volume(n.roundToInt()); dragged = n },
                 Modifier.weight(1f).padding(horizontal = 8.dp).semantics { contentDescription = "TV volume" }, valueRange = 0f..max.toFloat())
             Box(Modifier.size(56.dp, 48.dp).clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .press("Volume up", "", true) { dragged = Tv.volumeStep(1).toFloat() }, Alignment.Center) { Icon(Icons.AutoMirrored.Rounded.VolumeUp, null) }
-            // Lit while muted, so one look shows whether the TV is silent.
-            FilledIconToggleButton(info.muted, { Tv.key("MUTE") }, Modifier.padding(start = 6.dp).size(48.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.VolumeOff, if (info.muted) "Sound on" else "Mute")
-            }
         }
         Text(if (info.muted) "Muted · volume $now of $max" else "Volume $now of $max", style = MaterialTheme.typography.labelMedium,
             color = if (info.muted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -280,6 +285,9 @@ fun VolumeBar(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun Key(i: ImageVector, label: String, key: String, repeat: Boolean = false, lit: Boolean = false, other: (() -> Unit)? = null) {
-    Box(Modifier.size(88.dp, 56.dp).clip(RoundedCornerShape(28.dp)).background(if (lit) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh).press(label, key, repeat, other), Alignment.Center) { Icon(i, null) }
+private fun Key(i: ImageVector, label: String, key: String, repeat: Boolean = false, lit: Boolean = false, second: ImageVector? = null, other: (() -> Unit)? = null) {
+    Box(Modifier.size(88.dp, 56.dp).clip(RoundedCornerShape(28.dp)).background(if (lit) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh).press(label, key, repeat, other), Alignment.Center) {
+        if (second == null) Icon(i, null)
+        else Row(verticalAlignment = Alignment.CenterVertically) { Icon(i, null, Modifier.size(20.dp)); Icon(second, null, Modifier.size(20.dp)) }
+    }
 }

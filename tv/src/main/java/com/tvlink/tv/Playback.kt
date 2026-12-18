@@ -62,7 +62,8 @@ object Playback {
     private fun publish(o: JSONObject) { snapshot = o; onChange() }
 
     /** Plays the queue's current video. */
-    fun load(c: Context) { app = c.applicationContext; main.post { software = false; from = -1; freezes = 0; frozeAt = -1; begin() } }
+    /** Plays the queue's current video, from [at] ms when given (Undo goes back to the very spot), else where it was left. */
+    fun load(c: Context, at: Long = -1) { app = c.applicationContext; main.post { software = false; from = at; freezes = 0; frozeAt = -1; begin() } }
 
     fun command(c: Context, a: String, v: Long): String {
         app = c.applicationContext

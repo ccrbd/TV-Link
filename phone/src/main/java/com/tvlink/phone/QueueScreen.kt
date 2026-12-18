@@ -9,6 +9,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -49,7 +51,11 @@ fun QueueScreen(toVideos: () -> Unit) {
     var shift by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(queue, held) { if (held == null) order = queue.items }
     val list = rememberLazyListState()
-    LaunchedEffect(Unit) { if (queue.index > 1) list.scrollToItem(queue.index - 1) }
+    // Played videos fold away, so what plays now and next is at the top.
+    var showPlayed by rememberSaveable { mutableStateOf(false) }
+    // Removed rows hide at once and leave the TV only when Undo was not pressed.
+    var gone by remember { mutableStateOf(setOf<String>()) }
+    LaunchedEffect(Unit) { if (showPlayed && queue.index > 1) list.scrollToItem(queue.index - 1) }
     val edge = with(LocalDensity.current) { 72.dp.toPx() }
 
     fun settle() {
@@ -84,17 +90,26 @@ fun QueueScreen(toVideos: () -> Unit) {
             SearchField(q, "Search the queue", Modifier.weight(1f)) { q = it }
             TextButton({ sure = true }) { Text("Clear") }
         }
-        val shown = if (q.isBlank()) order else order.filter { matches(q, it.title) }
         val now = order.indexOfFirst { it.id == queue.cur }
+        val playedIds = if (now > 0) order.take(now).map { it.id }.filter { it !in gone } else emptyList()
+        val shown = (if (q.isBlank()) order.filter { showPlayed || it.id !in playedIds } else order.filter { matches(q, it.title) }).filter { it.id !in gone }
         Box(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp), list, contentPadding = PaddingValues(bottom = 16.dp)) {
-                if (shown.isEmpty()) item("none") { Text("Nothing found", Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (q.isBlank() && playedIds.isNotEmpty()) item("played") {
+                    Row(Modifier.fillMaxWidth().clickable { showPlayed = !showPlayed }.padding(start = 16.dp, end = 8.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (showPlayed) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Played (${playedIds.size})", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        TextButton({ val ids = playedIds; gone = gone + ids
+                            Tv.notes.tryEmit(Tv.Note("${ids.size} played videos removed", "Undo", { gone = gone - ids.toSet() }, { Tv.remove(ids) })) }) { Text("Clear played") }
+                    }
+                }
+                if (shown.isEmpty() && (playedIds.isEmpty() || q.isNotBlank())) item("none") { Text("Nothing found", Modifier.padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(shown, { it.id }) { i ->
                     val cur = i.id == queue.cur; val mine = held == i.id
                     val played = now >= 0 && order.indexOf(i) < now
                     Row((if (mine) Modifier.zIndex(1f).graphicsLayer { translationY = shift; shadowElevation = 12f } else Modifier.animateItem())
                         .fillMaxWidth().background(if (mine) MaterialTheme.colorScheme.surfaceContainerHighest else if (cur) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.background)
-                        .clickable { Tv.jump(i.id) }.heightIn(min = 64.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        .clickable { Tv.jumpTo(i) }.heightIn(min = 64.dp).padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (q.isBlank()) Icon(Icons.Rounded.DragHandle, "Move ${i.title}", Modifier.pointerInput(i.id) {
                             detectDragGestures(
                                 onDragStart = { held = i.id; shift = 0f },
@@ -120,11 +135,11 @@ fun QueueScreen(toVideos: () -> Unit) {
                             var menu by remember { mutableStateOf(false) }
                             IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "Options for ${i.title}") }
                             DropdownMenu(menu, { menu = false }) {
-                                DropdownMenuItem({ Text("Play now") }, { menu = false; Tv.jump(i.id) })
+                                DropdownMenuItem({ Text("Play now") }, { menu = false; Tv.jumpTo(i) })
                                 if (now >= 0) DropdownMenuItem({ Text("Play next") }, { menu = false; order.drop(now + 1).firstOrNull { it.id != i.id }.let { Tv.move(i.id, it?.id.orEmpty()) } })
                             }
                         }
-                        IconButton({ Tv.remove(listOf(i.id)) }) { Icon(Icons.Rounded.Close, "Remove ${i.title}") }
+                        IconButton({ gone = gone + i.id; Tv.notes.tryEmit(Tv.Note("Removed ${i.title}", "Undo", { gone = gone - i.id }, { Tv.remove(listOf(i.id)) })) }) { Icon(Icons.Rounded.Close, "Remove ${i.title}") }
                     }
                 }
             }

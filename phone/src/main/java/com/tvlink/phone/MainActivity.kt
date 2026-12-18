@@ -2,9 +2,15 @@ package com.tvlink.phone
 
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarDuration
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import androidx.compose.foundation.layout.heightIn
 
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Checkbox
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -38,6 +44,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ContentPaste
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AddLink
@@ -188,7 +196,15 @@ private fun Main(askVideos: () -> Unit) {
     // The Remote and the player show the volume themselves, so the phone's volume keys need no message there.
     SideEffect { MainActivity.volumeShown = tab == 0 || (big && player.on) }
     val snack = remember { SnackbarHostState() }
-    LaunchedEffect(Unit) { Tv.messages.collectLatest { snack.showSnackbar(it) } }
+    LaunchedEffect(Unit) {
+        merge(Tv.messages.map { Tv.Note(it) }, Tv.notes).collectLatest { n ->
+            var acted = false
+            try {
+                acted = snack.showSnackbar(n.text, n.action, duration = if (n.action != null) SnackbarDuration.Long else SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+                if (acted) n.act?.invoke()
+            } finally { if (!acted) n.done?.invoke() } // also when a newer message replaces this one
+        }
+    }
     LaunchedEffect(Unit) { LinkService.start(c) }
 
     Box(Modifier.fillMaxSize()) {
@@ -208,6 +224,8 @@ private fun Main(askVideos: () -> Unit) {
                         DropdownMenu(menu, { menu = false }) {
                             if (!unlimited(c)) DropdownMenuItem({ Text("Keep running in the background") }, { menu = false; askUnlimited(c) })
                             DropdownMenuItem({ Text("Videos away from home: ${Shrink.size(c).label}") }, { menu = false; away = true })
+                            val buzz by Buzz.on.collectAsState()
+                            DropdownMenuItem({ Text("Vibrate when a button is pressed") }, { Buzz.set(!buzz) }, trailingIcon = { Checkbox(buzz, { Buzz.set(it) }) })
                             DropdownMenuItem({ Text("Use another TV") }, { menu = false; forget = true })
                             DropdownMenuItem({ Text("App ${BuildConfig.VERSION_NAME}, TV ${info.version.ifEmpty { "?" }}") }, {}, enabled = false)
                         }
@@ -268,15 +286,23 @@ fun askUnlimited(c: android.content.Context) { runCatching { c.startActivity(Int
 private fun PasteDialog(close: () -> Unit) {
     @Suppress("DEPRECATION") val clip = LocalClipboardManager.current
     var text by rememberSaveable { mutableStateOf("") }
+    // A copied link is usually why this opens, so it is filled in at once.
+    LaunchedEffect(Unit) { if (text.isEmpty()) clip.getText()?.text?.let { link(it) }?.let { text = it.url } }
     val ok = link(text)
     AlertDialog(close, title = { Text("Play a link") }, text = {
         Column {
             OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("https://…") }, maxLines = 4, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                supportingText = { Text("A direct address of a video file or stream") }, isError = text.isNotBlank() && ok == null)
-            TextButton({ text = clip.getText()?.text.orEmpty() }) { Text("Paste") }
+                supportingText = { Text(if (text.isNotBlank() && ok == null) "This is not a link" else "A direct address of a video file or stream") }, isError = text.isNotBlank() && ok == null,
+                trailingIcon = { if (text.isNotEmpty()) IconButton({ text = "" }) { Icon(Icons.Rounded.Close, "Clear") } })
+            OutlinedButton({ text = clip.getText()?.text.orEmpty() }) { Icon(Icons.Rounded.ContentPaste, null); Text("Paste", Modifier.padding(start = 8.dp)) }
         }
-    }, confirmButton = { TextButton({ Tv.addLink(ok!!.url, "now"); close() }, enabled = ok != null) { Text("Play now") } },
-        dismissButton = { TextButton({ Tv.addLink(ok!!.url, "end"); close() }, enabled = ok != null) { Text("Add to queue") } })
+    }, confirmButton = {
+        Row {
+            TextButton(close) { Text("Cancel") }
+            TextButton({ Tv.addLink(ok!!.url, "end"); close() }, enabled = ok != null) { Text("Add to queue") }
+            TextButton({ Tv.addLink(ok!!.url, "now"); close() }, enabled = ok != null) { Text("Play now") }
+        }
+    })
 }
 
 @Composable

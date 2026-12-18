@@ -134,9 +134,9 @@ fun PhotosScreen() {
                     Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable { albumId = a.id; chosen = emptySet() }) {
                         Box {
                             Thumb(a.photos.last(), Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(14.dp)))
-                            Surface(Modifier.align(Alignment.BottomEnd).padding(6.dp), shape = RoundedCornerShape(50), color = Color(0xCC000000)) {
-                                Row(Modifier.clickable { setup = a.photos }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.Slideshow, null, Modifier.size(16.dp), tint = Color.White); Spacer(Modifier.width(4.dp)); Text("Show", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                            Surface(Modifier.align(Alignment.BottomEnd).padding(8.dp), shape = RoundedCornerShape(50), color = Color(0xCC000000)) {
+                                Row(Modifier.clickable { setup = a.photos }.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Rounded.Slideshow, null, Modifier.size(20.dp), tint = Color.White); Spacer(Modifier.width(6.dp)); Text("Show", color = Color.White, style = MaterialTheme.typography.labelLarge)
                                 }
                             }
                         }

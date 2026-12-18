@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
@@ -56,8 +58,11 @@ fun VideosScreen(askVideos: () -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     var folders by rememberSaveable { mutableStateOf(false) }
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    // The tip about choosing several goes away for good once someone has done it.
+    var tip by remember { mutableStateOf(!prefs.getBoolean("selTip", false)) }
     var sort by remember { mutableStateOf(runCatching { Sort.valueOf(prefs.getString("sort", "")!!) }.getOrDefault(Sort.NEWEST)) }
     var chosen by remember { mutableStateOf(emptySet<Long>()) }
+    LaunchedEffect(chosen.isNotEmpty()) { if (chosen.isNotEmpty() && tip) { tip = false; prefs.edit().putBoolean("selTip", true).apply() } }
     var hint by remember { mutableStateOf(!unlimited(c) && !prefs.getBoolean("bg", false)) }
     val videos = all
     if (videos == null) {
@@ -100,7 +105,9 @@ fun VideosScreen(askVideos: () -> Unit) {
             }
             if (!inFolders) Box {
                 var menu by remember { mutableStateOf(false) }
-                IconButton({ menu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort: ${sort.label}") }
+                TextButton({ menu = true }, Modifier.semantics { contentDescription = "Sort: ${sort.label}" }) {
+                    Icon(Icons.AutoMirrored.Rounded.Sort, null, Modifier.size(18.dp)); Text(sort.label.removeSuffix(" first"), Modifier.padding(start = 6.dp))
+                }
                 DropdownMenu(menu, { menu = false }) {
                     for (s in Sort.entries) DropdownMenuItem({ Text(s.label) }, { sort = s; prefs.edit().putString("sort", s.name).apply(); menu = false }, trailingIcon = { if (s == sort) Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary) })
                 }
@@ -110,6 +117,12 @@ fun VideosScreen(askVideos: () -> Unit) {
         LaunchedEffect(sort, folder, folders) { list.scrollToItem(0) }
         Box(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
+                if (tip && !hint && q.isEmpty() && folder == null && chosen.isEmpty() && shown.size > 1) item("tip") {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Tip: touch and hold a video to choose several.", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton({ tip = false; prefs.edit().putBoolean("selTip", true).apply() }) { Icon(Icons.Rounded.Close, "Hide the tip", Modifier.size(18.dp)) }
+                    }
+                }
                 if (hint && q.isEmpty() && folder == null) item("hint") {
                     Card(Modifier.padding(16.dp, 4.dp, 16.dp, 8.dp)) {
                         Column(Modifier.padding(16.dp, 12.dp, 8.dp, 4.dp)) {
@@ -141,7 +154,7 @@ fun VideosScreen(askVideos: () -> Unit) {
                 if (q.isEmpty() && folder == null && chosen.isEmpty()) continueRow(videos, places)
                 if (shown.isEmpty()) item("none") { Text(if (videos.isEmpty()) "There are no videos on this phone" else "Nothing found", Modifier.fillMaxWidth().padding(32.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                 items(shown, { it.id }) { v ->
-                    VideoRow(v, places[Tv.me + v.path], v.id in chosen, { if (chosen.isEmpty()) Tv.add(listOf(v), "now") else chosen = if (v.id in chosen) chosen - v.id else chosen + v.id }, { chosen = chosen + v.id }, chosen.isEmpty())
+                    VideoRow(v, places[Tv.me + v.path], v.id in chosen, { if (chosen.isEmpty()) Tv.playNow(listOf(v)) else chosen = if (v.id in chosen) chosen - v.id else chosen + v.id }, { chosen = chosen + v.id }, chosen.isEmpty())
                 }
             }
             ScrollBar(list)
@@ -157,7 +170,7 @@ private fun LazyListScope.continueRow(videos: List<Video>, places: Map<String, P
             Text("Continue watching", Modifier.padding(16.dp, 4.dp, 16.dp, 8.dp), style = MaterialTheme.typography.titleSmall)
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(l, { it.first.id }) { (v, p) ->
-                    Column(Modifier.width(168.dp).clip(RoundedCornerShape(8.dp)).clickable { Tv.add(listOf(v), "now") }) {
+                    Column(Modifier.width(168.dp).clip(RoundedCornerShape(8.dp)).clickable { Tv.playNow(listOf(v)) }) {
                         Thumb(v, p, Modifier.width(168.dp).height(94.dp))
                         Text(v.title, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
                     }

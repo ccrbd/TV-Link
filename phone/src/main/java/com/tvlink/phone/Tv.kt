@@ -104,6 +104,9 @@ object Tv {
     @Volatile private var now: Pair<String, Int>? = null
     @Volatile private var nowRoute = Route.WIFI
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    /** Messages with a button, like Undo. [done] runs when the message goes away without the button pressed. */
+    class Note(val text: String, val action: String? = null, val act: (() -> Unit)? = null, val done: (() -> Unit)? = null)
+    val notes = MutableSharedFlow<Note>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 
     /** This phone's own id, and the password for its videos. */
     lateinit var me: String; private set
@@ -402,7 +405,29 @@ object Tv {
         if (l.isEmpty()) return
         if (send("add", "at" to at, "items" to JSONArray(l)) && at != "now") messages.tryEmit((if (l.size == 1) "Added" else "${l.size} videos added") + if (at == "next") " to play next" else " to the queue")
     }
-    fun jump(id: String) { send("jump", "id" to id) }
+    fun jump(id: String, at: Long = -1) { if (at >= 0) send("jump", "id" to id, "at" to at) else send("jump", "id" to id) }
+
+    /** Plays at once and offers to go back: a tap on the wrong row (children!) is easy to undo. */
+    fun playNow(v: List<Video>) {
+        if (v.isEmpty()) return
+        val before = if (player.value.on) queue.value.cur else ""; val at = player.value.time
+        val had = queue.value.items.map { it.id }.toSet()
+        add(v, "now")
+        if (link.value != Link.ON) return
+        notes.tryEmit(Note("Playing ${v.first().title}", "Undo", {
+            val added = queue.value.items.filter { it.id !in had }.map { it.id }
+            if (before.isNotEmpty()) jump(before, at) else play("stop")
+            if (added.isNotEmpty()) remove(added)
+        }))
+    }
+
+    /** Plays a video from the queue, with a way back to the one before. */
+    fun jumpTo(i: QItem) {
+        val before = if (player.value.on) queue.value.cur else ""; val at = player.value.time
+        if (before == i.id) return
+        jump(i.id)
+        if (before.isNotEmpty() && link.value == Link.ON) notes.tryEmit(Note("Playing ${i.title}", "Undo", { jump(before, at) }))
+    }
     fun move(id: String, before: String) { send("move", "id" to id, "before" to before) }
     fun remove(ids: List<String>) { send("remove", "ids" to JSONArray(ids)) }
     fun clear() { send("clear") }

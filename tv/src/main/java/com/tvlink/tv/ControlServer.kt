@@ -213,7 +213,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
                 if (n < items.size) return "The queue is full, $n of ${items.size} were added"
                 if (at == "now") Playback.load(c)
             }
-            "jump" -> { if (!Queue.jump(o.getString("id"))) return "That video is no longer in the queue"; Playback.load(c) }
+            "jump" -> { if (!Queue.jump(o.getString("id"))) return "That video is no longer in the queue"; Playback.load(c, o.optLong("at", -1)) }
             "move" -> if (!Queue.move(o.getString("id"), o.optString("before"))) return "The queue has changed, try again"
             "remove" -> {
                 val a = o.getJSONArray("ids")
