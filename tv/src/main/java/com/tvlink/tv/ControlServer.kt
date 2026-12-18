@@ -78,7 +78,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
 
     private fun route(s: NanoHTTPD.IHTTPSession): NanoHTTPD.Response {
         if (s.uri == "/" && s.method == NanoHTTPD.Method.GET)
-            return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, "text/html; charset=utf-8", c.assets.open("index.html").bufferedReader().readText())
+            return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, "text/html; charset=utf-8", Content.text(c, "index.html") ?: "")
         if (s.uri.startsWith("/b/")) return relay(s)
         if (s.uri.startsWith("/r/")) return phoneRelay(s)
         if (s.uri == "/api/hello") return json(JSONObject().put("app", "tvlink").put("id", Devices.tvId).put("name", Build.MODEL).put("version", BuildConfig.VERSION_NAME))
@@ -89,6 +89,10 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
             return json(JSONObject().put("token", t).put("id", Devices.tvId).put("name", Build.MODEL))
         }
         if (Devices.find(s.headers["x-token"]) == null) return json(NanoHTTPD.Response.Status.UNAUTHORIZED, JSONObject().put("error", "not paired"))
+        if (s.uri == "/api/content") { // soft updates: what is in use, and ?check=1 looks now
+            val r = if (s.parameters["check"] != null) Content.check(c) else ""
+            return json(JSONObject().put("version", Content.version(c)).put("bundled", Content.BUNDLED).put("checked", Content.checked).put("error", Content.lastError).put("result", r))
+        }
         if (s.method == NanoHTTPD.Method.POST) return when (s.uri) {
             "/api/update" -> json(JSONObject().put("result", Updater.install(c, s.inputStream, length(s))))
             "/api/lib" -> {

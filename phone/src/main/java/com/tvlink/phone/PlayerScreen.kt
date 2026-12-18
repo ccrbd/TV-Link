@@ -1,5 +1,6 @@
 package com.tvlink.phone
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -68,36 +69,47 @@ fun PlayerScreen(p: Player, close: () -> Unit) {
                 Text("Playing on ${Tv.name.value}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 TextButton({ Tv.play("stop"); close() }, Modifier.offset(x = 24.dp)) { Icon(Icons.Rounded.Stop, null); Text("Stop", Modifier.padding(start = 6.dp)) }
             }
-            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) {
+            val title: @Composable () -> Unit = {
                 Text(p.title, style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, maxLines = 4, overflow = TextOverflow.Ellipsis)
                 Text(p.msg.ifEmpty { if (p.waiting) "Loading…" else "" }, Modifier.padding(top = 12.dp).heightIn(min = 24.dp), color = if (p.state == "error") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
             }
-
-            // Holds the chosen place until the TV reports it, so the slider does not jump back.
-            var want by remember(p.id) { mutableStateOf<Float?>(null) }
-            var sent by remember(p.id) { mutableLongStateOf(0L) }
-            LaunchedEffect(p.time, sent) { if (sent > 0 && want != null) { if (abs(p.time - want!!) < 3000) { want = null; sent = 0 } else { delay(4000); want = null; sent = 0 } } }
-            val at = want ?: p.time.toFloat()
-            Slider(at.coerceIn(0f, maxOf(p.length, 1).toFloat()), { want = it; sent = 0 }, Modifier.fillMaxWidth(), enabled = p.length > 0, valueRange = 0f..maxOf(p.length, 1).toFloat(),
-                onValueChangeFinished = { want?.let { Tv.play("seek", it.toLong()); sent = System.nanoTime() } })
-            Row(Modifier.fillMaxWidth()) {
-                Text(clock(at.toLong()), style = MaterialTheme.typography.bodyMedium); Spacer(Modifier.weight(1f))
-                Text(if (p.length > 0) clock(p.length) else "", style = MaterialTheme.typography.bodyMedium)
+            val next: @Composable () -> Unit = {
+                queue.items.getOrNull(queue.index + 1)?.takeIf { queue.index >= 0 }?.let { Text("Next: ${it.title}", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                Big(Icons.Rounded.SkipPrevious, "Previous") { Tv.play("prev") }
-                Big(Icons.Rounded.Replay10, "Back 10 seconds") { Tv.play("skip", -10_000) }
-                FilledIconButton({ Tv.play("toggle") }, Modifier.size(76.dp)) { PlayIcon(p, 40) }
-                Big(Icons.Rounded.Forward30, "Forward 30 seconds") { Tv.play("skip", 30_000) }
-                Big(Icons.Rounded.SkipNext, "Next") { Tv.play("next") }
+            val controls: @Composable (Boolean) -> Unit = { side ->
+                // Holds the chosen place until the TV reports it, so the slider does not jump back.
+                var want by remember(p.id) { mutableStateOf<Float?>(null) }
+                var sent by remember(p.id) { mutableLongStateOf(0L) }
+                LaunchedEffect(p.time, sent) { if (sent > 0 && want != null) { if (abs(p.time - want!!) < 3000) { want = null; sent = 0 } else { delay(4000); want = null; sent = 0 } } }
+                val at = want ?: p.time.toFloat()
+                Slider(at.coerceIn(0f, maxOf(p.length, 1).toFloat()), { want = it; sent = 0 }, Modifier.fillMaxWidth(), enabled = p.length > 0, valueRange = 0f..maxOf(p.length, 1).toFloat(),
+                    onValueChangeFinished = { want?.let { Tv.play("seek", it.toLong()); sent = System.nanoTime() } })
+                Row(Modifier.fillMaxWidth()) {
+                    Text(clock(at.toLong()), style = MaterialTheme.typography.bodyMedium); Spacer(Modifier.weight(1f))
+                    Text(if (p.length > 0) clock(p.length) else "", style = MaterialTheme.typography.bodyMedium)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = if (side) 4.dp else 16.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                    Big(Icons.Rounded.SkipPrevious, "Previous") { Tv.play("prev") }
+                    Big(Icons.Rounded.Replay10, "Back 10 seconds") { Tv.play("skip", -10_000) }
+                    FilledIconButton({ Tv.play("toggle") }, Modifier.size(if (side) 64.dp else 76.dp)) { PlayIcon(p, if (side) 34 else 40) }
+                    Big(Icons.Rounded.Forward30, "Forward 30 seconds") { Tv.play("skip", 30_000) }
+                    Big(Icons.Rounded.SkipNext, "Next") { Tv.play("next") }
+                }
+                if (!side) next()
+                VolumeBar(Modifier.padding(top = if (side) 8.dp else 24.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = if (side) 8.dp else 24.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    if (p.audio.size > 2) Choice(Icons.Rounded.Audiotrack, "Audio", p.audio.map { it.id to it.name }, p.audioNow, true) { Tv.play("audio", it.toLong()) }
+                    Choice(Icons.Rounded.Subtitles, "Subtitles", emptyList(), 0, true) { subs = true }
+                    Choice(Icons.Rounded.Speed, if (p.rate == 100) "Speed" else "${p.rate / 100f}x", listOf(50, 75, 100, 125, 150, 175, 200).map { it to "${it / 100f}x" }, p.rate, true) { Tv.play("rate", it.toLong()) }
+                }
             }
-            queue.items.getOrNull(queue.index + 1)?.takeIf { queue.index >= 0 }?.let { Text("Next: ${it.title}", Modifier.padding(top = 20.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-
-            VolumeBar(Modifier.padding(top = 24.dp))
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 24.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                if (p.audio.size > 2) Choice(Icons.Rounded.Audiotrack, "Audio", p.audio.map { it.id to it.name }, p.audioNow, true) { Tv.play("audio", it.toLong()) }
-                Choice(Icons.Rounded.Subtitles, "Subtitles", emptyList(), 0, true) { subs = true }
-                Choice(Icons.Rounded.Speed, if (p.rate == 100) "Speed" else "${p.rate / 100f}x", listOf(50, 75, 100, 125, 150, 175, 200).map { it to "${it / 100f}x" }, p.rate, true) { Tv.play("rate", it.toLong()) }
+            if (landscape()) Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                // On its side: the title on the left, the controls on the right.
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) { title(); next() }
+                Column(Modifier.weight(1.3f).fillMaxHeight().verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) { controls(true) }
+            } else {
+                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), Arrangement.Center, Alignment.CenterHorizontally) { title() }
+                controls(false)
             }
         }
     }

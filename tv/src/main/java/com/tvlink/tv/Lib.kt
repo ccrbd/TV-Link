@@ -33,9 +33,7 @@ object Lib {
     private val counts = HashMap<String, Int>() // channels in each list
     private val checked = HashMap<String, Long>() // when each list's channels were last tried
     private val builtinAdded = HashSet<String>() // lists that come with the app and were added once (a removed one stays removed)
-    private var builtinVer = 0
-    /** Raise when the lists in assets/lists change, so TVs get the new channels with the update. */
-    private const val BUILTIN = 3
+    private var builtinVer = 0 // the content version (see Content) whose lists were last stored
     private var app: Context? = null
     private var file: File? = null
     private var chDir: File? = null
@@ -66,19 +64,29 @@ object Lib {
             builtinVer = o.optInt("builtinVer")
             o.optJSONObject("folders")?.let { f2 -> f2.keys().forEach { k -> f2.getJSONArray(k).let { folders[k] = intArrayOf(it.getInt(0), it.getInt(1)) } } }
         }.onFailure { Log.add("library could not be read: $it") }
-        if (builtinVer < BUILTIN) runCatching {
-            // Channel lists that come with the app: no computer or server is needed to get them.
-            for (n in c.assets.list("lists").orEmpty().filter { it.endsWith(".m3u") }) {
-                val url = "builtin:" + n.removeSuffix(".m3u")
-                if (url in builtinAdded && lists.none { it.url == url }) continue
-                store(n.removeSuffix(".m3u"), url, builtinText(url) ?: continue)
+        builtins()
+    }
+
+    /** Channel lists that come with the app or a content update: no computer or server is needed to get them. */
+    @Synchronized private fun builtins() {
+        val c = app ?: return
+        val ver = Content.version(c)
+        if (builtinVer >= ver) return
+        runCatching {
+            for (n in Content.lists(c)) {
+                val url = "builtin:$n"
+                if (url in builtinAdded && lists.none { it.url == url }) continue // removed by the user: stays removed
+                store(n, url, builtinText(url) ?: continue)
                 builtinAdded.add(url)
             }
-            builtinVer = BUILTIN; save()
+            builtinVer = ver; save()
         }.onFailure { Log.add("built-in channel lists not added: $it") }
     }
 
-    private fun builtinText(url: String) = runCatching { app!!.assets.open("lists/" + url.removePrefix("builtin:") + ".m3u").bufferedReader().use { it.readText() } }.getOrNull()
+    /** A content update arrived: take its channel lists. */
+    fun contentChanged() = disk.execute { builtins() }
+
+    private fun builtinText(url: String) = Content.text(app!!, "lists/" + url.removePrefix("builtin:") + ".m3u")
 
     private fun JSONArray.objects() = (0 until length()).map { getJSONObject(it) }
     private fun Place.json() = JSONObject().put("name", name).put("url", url)

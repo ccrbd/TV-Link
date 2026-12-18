@@ -33,6 +33,8 @@ class WebActivity : Activity() {
     private var fullDone: WebChromeClient.CustomViewCallback? = null
     /** Showing a live TV channel's web page: its video fills the screen, up and down change channel. */
     private var channel = false
+    /** Script that makes a channel page's video fill the screen (assets/web/fill.js, or a newer one from a content update). */
+    private val fill by lazy { Content.text(this, "web/fill.js") ?: "" }
     @Volatile private var agent = ""
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -56,7 +58,7 @@ class WebActivity : Activity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.addJavascriptInterface(Bridge(), "TVLink")
         web.webViewClient = object : WebViewClient() {
-            override fun onPageFinished(v: WebView, url: String?) { v.evaluateJavascript(CATCH, null); if (channel) v.evaluateJavascript(FILL, null) }
+            override fun onPageFinished(v: WebView, url: String?) { v.evaluateJavascript(CATCH, null); if (channel) v.evaluateJavascript(fill, null) }
             override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse? =
                 if (passFix(r)) runCatching { pass(r) }.onFailure { tell("browser: stream pass not fixed: $it") }.getOrNull() else null
             override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
@@ -94,7 +96,7 @@ class WebActivity : Activity() {
         i.getStringExtra("url")?.let { web.loadUrl(it) }
         if (channel) {
             // Pages build their player late: keep filling the screen with the video for a while.
-            for (t in listOf(2500L, 5000L, 9000L, 15000L)) web.postDelayed({ if (channel) web.evaluateJavascript(FILL, null) }, t)
+            for (t in listOf(2500L, 5000L, 9000L, 15000L)) web.postDelayed({ if (channel) web.evaluateJavascript(fill, null) }, t)
         }
     }
 
@@ -200,30 +202,6 @@ function from(first){ var all = [], seen = {}; document.querySelectorAll('a[href
 document.addEventListener('click', function(e){ var a = e.target.closest && e.target.closest('a[href]'); if (!a) return; var h = vid(a.getAttribute('href')); if (!h) return;
   e.preventDefault(); e.stopImmediatePropagation(); TVLink.play(JSON.stringify(from(h))) }, true);
 document.addEventListener('play', function(e){ var v = e.target, h = v && vid(v.currentSrc || v.src || ''); if (!h) return; v.pause(); TVLink.play(JSON.stringify(from(h))) }, true);
-})();"""
-
-        /**
-         * For channel pages: the biggest video on the page fills the screen, with sound, above everything else.
-         * Done by styling (not the full screen button), which pages cannot refuse.
-         */
-        private const val FILL = """(function(){
-function fill(){
-var vs = document.querySelectorAll('video'), v = null, a = -1;
-for (var i = 0; i < vs.length; i++) { var r = vs[i].getBoundingClientRect(), s = r.width * r.height + (vs[i].readyState > 0 ? 1e7 : 0); if (s > a) { a = s; v = vs[i] } }
-if (!v) return;
-if (!document.getElementById('__tvfill')) { var st = document.createElement('style'); st.id = '__tvfill';
-  st.textContent = 'html,body{overflow:hidden!important;background:#000!important} body *{visibility:hidden!important} video[data-tvfill]{visibility:visible!important}';
-  (document.head || document.documentElement).appendChild(st) }
-var old = document.querySelectorAll('video[data-tvfill]'); for (var j = 0; j < old.length; j++) if (old[j] !== v) old[j].removeAttribute('data-tvfill');
-v.setAttribute('data-tvfill', '1');
-function set(e, k, val) { e.style.setProperty(k, val, 'important') }
-for (var e = v.parentElement; e && e !== document.documentElement; e = e.parentElement) { set(e, 'transform', 'none'); set(e, 'filter', 'none'); set(e, 'contain', 'none'); set(e, 'z-index', 'auto'); set(e, 'opacity', '1') }
-var css = {position: 'fixed', top: '0', left: '0', right: '0', bottom: '0', width: '100vw', height: '100vh', 'max-width': 'none', 'max-height': 'none', margin: '0', 'z-index': '2147483647', background: '#000', 'object-fit': 'contain'};
-for (var k in css) set(v, k, css[k]);
-if (v.muted) v.muted = false; if (v.volume < 1) v.volume = 1;
-if (v.paused) { var p = v.play(); if (p && p.catch) p.catch(function(){}) }
-}
-fill(); if (!window.__tvfillTimer) window.__tvfillTimer = setInterval(fill, 3000);
 })();"""
 
         fun channel(c: Context, url: String, name: String) =

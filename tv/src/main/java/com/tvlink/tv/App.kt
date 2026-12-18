@@ -32,6 +32,7 @@ class App : Application() {
         Positions.init(File(filesDir, "positions.json"))
         Lib.init(this)
         Tmdb.init(this)
+        Content.start(this)
         Subtitles.init(this)
         dropTailscale()
         Subtitles.work.execute { Subtitles.clean(Queue.subFiles()) }

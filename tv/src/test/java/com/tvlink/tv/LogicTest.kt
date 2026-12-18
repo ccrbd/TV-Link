@@ -52,7 +52,7 @@ class LogicTest {
         Positions.put("a", 10_000, 600_000); assertEquals(0, Positions.resume("a"))
         Positions.put("a", 595_000, 600_000); assertEquals(0, Positions.resume("a"))
         Positions.put("a", 300_000, 0); assertEquals(297_000, Positions.resume("a")); assertEquals(0, Positions.resume("none"))
-        repeat(600) { Positions.put("x$it", 50_000, 100_000) }; assertEquals(500, Positions.json().length()); assertEquals(0, Positions.resume("a"))
+        repeat(3100) { Positions.put("x$it", 50_000, 100_000) }; assertEquals(3000, Positions.json().length()); assertEquals(0, Positions.resume("a"))
     }
     @Test fun aLostPhoneIsWaitedFor() {
         val r = Recovery(true); var t = 1000L

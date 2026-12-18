@@ -1,5 +1,6 @@
 package com.tvlink.phone
 
+import androidx.compose.foundation.layout.fillMaxHeight
 import kotlin.math.roundToInt
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.animateColorAsState
@@ -84,9 +85,11 @@ fun RemoteScreen() {
     val on = link == Link.ON
     // Keys go through the TV's keyboard; without it they do nothing, so they look switched off.
     val keys = on && info.keyboard
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    val top: @Composable () -> Unit = {
         if (!on) Banner("Not connected to $name", "Try again", true) { Tv.retry() }
         else if (!info.keyboard) Banner("Arrows and typing need TV Link keyboard 2 on the TV", "How?", false) { how = true }
+    }
+    val tools: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Tool(Icons.Rounded.Tv, if (live) "Hide TV" else "TV screen", live) { live = !live }
             Tool(Icons.Rounded.Keyboard, "Type", false) { sheet = "type" }
@@ -94,8 +97,8 @@ fun RemoteScreen() {
             Tool(Icons.Rounded.Language, "Web", false) { sheet = "web" }
             Tool(Icons.Rounded.ScreenShare, if (cast.on) "Casting" else "Cast", cast.on) { sheet = "cast" }
         }
-        if (live) LiveView(info.screen, on, info.touch)
-        val pad = if (live) 196.dp else 264.dp
+    }
+    val keysBlock: @Composable (androidx.compose.ui.unit.Dp) -> Unit = { pad ->
         Column(Modifier.alpha(if (keys) 1f else 0.4f), horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(pad).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
                 val k = pad / 264.dp
@@ -105,13 +108,30 @@ fun RemoteScreen() {
                 Pad(Icons.Rounded.KeyboardArrowRight, "Right", "RIGHT", Modifier.align(Alignment.CenterEnd), k)
                 Box(Modifier.align(Alignment.Center).size(96.dp * k).clip(CircleShape).background(MaterialTheme.colorScheme.primary).press("OK", "OK", false), Alignment.Center) { Text("OK", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge) }
             }
-            Row(Modifier.fillMaxWidth().padding(top = 16.dp), Arrangement.SpaceEvenly) {
+            Row(Modifier.fillMaxWidth().padding(top = 12.dp), Arrangement.SpaceEvenly) {
                 Key(Icons.AutoMirrored.Rounded.ArrowBack, "Back", "BACK")
                 Key(Icons.Rounded.Home, "Home", "HOME")
                 if (player.on) Key(if (player.state == "playing") Icons.Rounded.Pause else Icons.Rounded.PlayArrow, if (player.state == "playing") "Pause" else "Play", "") { Tv.play("toggle") }
                 else Key(Icons.Rounded.PlayArrow, "Play or pause", "PLAY_PAUSE", second = Icons.Rounded.Pause)
             }
         }
+    }
+    if (landscape()) {
+        // Sideways: the keys on the left, at the height there is; the rest on the right.
+        Row(Modifier.fillMaxSize().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                keysBlock((maxHeight - 100.dp).coerceIn(140.dp, 264.dp))
+            }
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                top(); tools()
+                if (live) LiveView(info.screen, on, info.touch)
+                VolumeBar(Modifier.padding(top = 8.dp, bottom = 16.dp).alpha(if (on) 1f else 0.4f))
+            }
+        }
+    } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        top(); tools()
+        if (live) LiveView(info.screen, on, info.touch)
+        keysBlock(if (live) 196.dp else 264.dp)
         VolumeBar(Modifier.padding(top = 16.dp, bottom = 16.dp).alpha(if (on) 1f else 0.4f))
     }
     if (how) AlertDialog({ how = false }, { TextButton({ how = false }) { Text("OK") } }, title = { Text("Turn on the arrows and typing") },
@@ -325,3 +345,7 @@ private fun Key(i: ImageVector, label: String, key: String, repeat: Boolean = fa
         else Row(verticalAlignment = Alignment.CenterVertically) { Icon(i, null, Modifier.size(20.dp)); Icon(second, null, Modifier.size(20.dp)) }
     }
 }
+
+/** The phone is on its side: little height, so bars go to the side and screens use two columns. */
+@Composable
+fun landscape(): Boolean { val c = androidx.compose.ui.platform.LocalConfiguration.current; return c.screenWidthDp > c.screenHeightDp && c.screenHeightDp < 520 }

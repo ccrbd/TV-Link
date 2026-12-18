@@ -23,6 +23,9 @@ import android.provider.Settings
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -258,14 +261,32 @@ private fun Main(askVideos: () -> Unit) {
     }
     LaunchedEffect(Unit) { LinkService.start(c) }
 
-    Box(Modifier.fillMaxSize()) {
+    val land = landscape()
+    val left = (queue.items.size - queue.index - 1).coerceAtLeast(0)
+    // The six places: along the bottom upright, down the left side when the phone is on its side.
+    val places = listOf(
+        Triple("Remote", Icons.Rounded.SettingsRemote, 0), Triple("Videos", Icons.Rounded.VideoLibrary, 1), Triple("Library", Icons.Rounded.LiveTv, 2),
+        Triple("Photos", Icons.Rounded.PhotoLibrary, 3), Triple("Music", Icons.Rounded.LibraryMusic, 4), Triple("Queue", Icons.AutoMirrored.Rounded.PlaylistPlay, 5))
+    val placeIcon: @Composable (Triple<String, androidx.compose.ui.graphics.vector.ImageVector, Int>) -> Unit = { (_, icon, i) ->
+        if (i == 5) BadgedBox({ if (left > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text("$left") } }) { Icon(icon, null) }
+        else Icon(icon, null)
+    }
+    Row(Modifier.fillMaxSize()) {
+    if (land) androidx.compose.material3.NavigationRail(Modifier.fillMaxHeight().verticalScroll(rememberScrollState())) {
+        places.forEach { p -> androidx.compose.material3.NavigationRailItem(tab == p.third, { tab = p.third }, { placeIcon(p) }, label = { Text(p.first) }) }
+    }
+    Box(Modifier.weight(1f).fillMaxHeight()) {
         Scaffold(
             topBar = {
-                TopAppBar(title = {
-                    Column(if (link == Link.ON) Modifier else Modifier.clickable { Tv.retry() }) {
-                        Text(listOf("Remote", "Videos", "Library", "Photos", "Music", "Queue")[tab])
-                        Text(if (link == Link.ON) "Connected to $name" else "Looking for $name… tap to try now", style = MaterialTheme.typography.bodySmall,
-                            color = if (link == Link.ON) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val status = if (link == Link.ON) "Connected to $name" else "Looking for $name… tap to try now"
+                val statusColor = if (link == Link.ON) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                TopAppBar(expandedHeight = if (land) 48.dp else androidx.compose.material3.TopAppBarDefaults.TopAppBarExpandedHeight, title = {
+                    if (land) Row(if (link == Link.ON) Modifier else Modifier.clickable { Tv.retry() }, verticalAlignment = Alignment.CenterVertically) {
+                        Text(places[tab].first, style = MaterialTheme.typography.titleMedium)
+                        Text("  ·  $status", style = MaterialTheme.typography.bodySmall, color = statusColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    } else Column(if (link == Link.ON) Modifier else Modifier.clickable { Tv.retry() }) {
+                        Text(places[tab].first)
+                        Text(status, style = MaterialTheme.typography.bodySmall, color = statusColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }, actions = {
                     IconButton({ paste = true }) { Icon(Icons.Rounded.AddLink, "Play a link") }
@@ -277,6 +298,7 @@ private fun Main(askVideos: () -> Unit) {
                             DropdownMenuItem({ Text("Videos away from home: ${Shrink.size(c).label}") }, { menu = false; away = true })
                             val buzz by Buzz.on.collectAsState()
                             DropdownMenuItem({ Text("Vibrate when a button is pressed") }, { Buzz.set(!buzz) }, trailingIcon = { Checkbox(buzz, { Buzz.set(it) }) })
+                            DropdownMenuItem({ Text("Check for updates") }, { menu = false; Tv.checkUpdates() })
                             DropdownMenuItem({ Text("Use another TV") }, { menu = false; forget = true })
                             DropdownMenuItem({ Text("App ${BuildConfig.VERSION_NAME}, TV ${info.version.ifEmpty { "?" }}") }, {}, enabled = false)
                         }
@@ -288,14 +310,8 @@ private fun Main(askVideos: () -> Unit) {
                     if (cast.on || cast.starting) CastBar(cast)
                     if (show.on) { if (show.music) MusicBar(show) else ShowBar(show) }
                     if (player.on) MiniPlayer(player) { big = true }
-                    NavigationBar {
-                        NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Rounded.SettingsRemote, null) }, label = { Text("Remote") })
-                        NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Rounded.VideoLibrary, null) }, label = { Text("Videos") })
-                        NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Rounded.LiveTv, null) }, label = { Text("Library") })
-                        NavigationBarItem(tab == 3, { tab = 3 }, { Icon(Icons.Rounded.PhotoLibrary, null) }, label = { Text("Photos") })
-                        NavigationBarItem(tab == 4, { tab = 4 }, { Icon(Icons.Rounded.LibraryMusic, null) }, label = { Text("Music") })
-                        val left = (queue.items.size - queue.index - 1).coerceAtLeast(0)
-                        NavigationBarItem(tab == 5, { tab = 5 }, { BadgedBox({ if (left > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text("$left") } }) { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) } }, label = { Text("Queue") })
+                    if (!land) NavigationBar {
+                        places.forEach { p -> NavigationBarItem(tab == p.third, { tab = p.third }, { placeIcon(p) }, label = { Text(p.first) }) }
                     }
                 }
             },
@@ -306,6 +322,9 @@ private fun Main(askVideos: () -> Unit) {
                 when (tab) { 0 -> RemoteScreen(); 1 -> VideosScreen(askVideos); 2 -> OnlineScreen(); 3 -> PhotosScreen(); 4 -> MusicScreen(); else -> QueueScreen { tab = 1 } }
             }
         }
+    }
+    }
+    Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(big && player.on, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
             BackHandler { big = false }
             PlayerScreen(player) { big = false }

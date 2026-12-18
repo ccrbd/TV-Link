@@ -2,101 +2,620 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TV Link</title>
 <style>
-:root{--bg:#0c181a;--card:#15272a;--key:#203b3f;--ink:#eef6f4;--dim:#9db3b1;--acc:#5ec8a8;--bad:#f0907a}
+:root{--bg:#0c181a;--side:#091315;--card:#15272a;--card2:#1a3033;--key:#203b3f;--hover:#29494e;--line:#22393c;--ink:#eef6f4;--dim:#9db3b1;--acc:#5ec8a8;--acc2:#79d8bb;--accink:#06201a;--sel:#173a36;--bad:#f0907a;--barh:0px}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
-main{max-width:1180px;margin:auto;padding:16px;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));align-items:start}
-header{grid-column:1/-1;display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
-h1{font-size:22px;margin:0}h2{font-size:15px;margin:0 0 10px;color:var(--acc);font-weight:600}
-section{background:var(--card);border-radius:14px;padding:16px;min-width:0}.wide{grid-column:1/-1}
-button,input,select{font:inherit;color:inherit;border:0;border-radius:10px;background:var(--key);padding:11px 12px;min-height:46px}
-button{cursor:pointer}button:hover{background:#29494e}button:active{background:#1c786c}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc)}
-button.main{background:var(--acc);color:#06201a;font-weight:600}button.main:hover{background:#79d8bb}
-button:disabled{opacity:.45;cursor:default}
-input{width:100%}input[type=range]{padding:0;min-height:30px;accent-color:var(--acc);background:none}
-select{width:100%;min-width:0}
-.row{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}.row>*{flex:1;min-width:0}
-.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.pad button{min-height:56px}
-.dim{color:var(--dim);font-size:14px}.bad{color:var(--bad)}[hidden]{display:none!important}
-#ttl{font-size:20px;font-weight:600;overflow-wrap:anywhere}
-.ctl button{font-size:15px}
-.lbl{display:block;margin:12px 0 4px}
-#drop{border:2px dashed #33585d;border-radius:12px;padding:22px 14px;text-align:center;cursor:pointer}
-#drop:hover,#drop.over{border-color:var(--acc);background:#18322f}
-body.over #drop{border-color:var(--acc);background:#18322f}
-#picked li,#q li{display:flex;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #20373a}
-#picked,#q{list-style:none;margin:0;padding:0}
-#q li span.t,#picked li span.t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#q li small{display:block;color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#q li button{min-height:38px;padding:6px 10px;flex:none}
-#q li.now{color:var(--acc);font-weight:600}#q li.old{opacity:.55}
-#q li .warn{color:var(--bad)}
-.chip{display:inline-block;background:#203b3f;border-radius:8px;padding:2px 8px;font-size:12px;color:var(--dim);margin-left:6px}
-#sending{color:var(--acc)}
-#scr{width:100%;border-radius:10px;margin-top:8px}
-</style></head><body><main>
-<header><h1>TV Link <span id="tvname" class="dim"></span></h1><span><span id="sending" class="dim"></span> <span id="conn" class="dim" role="status">Not connected</span></span></header>
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15.5px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+[hidden]{display:none!important}
+h1{font-size:24px;line-height:1.2;margin:0;font-weight:650}
+h2{font-size:15px;margin:0 0 10px;color:var(--acc);font-weight:600}
+p{margin:0 0 8px}
+a{color:var(--acc)}
+.dim{color:var(--dim)}.bad{color:var(--bad)}.small{font-size:13.5px}
+.grow{flex:1}
+.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:middle}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:10px;background:var(--key);padding:9px 14px;min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+button:hover{background:var(--hover)}button:active{background:#1c786c}
+button.main{background:var(--acc);color:var(--accink);font-weight:600}button.main:hover{background:var(--acc2)}
+button.ghost{background:transparent;color:var(--ink)}button.ghost:hover{background:var(--key)}
+button.danger{background:#5a2a24;color:#ffd9cf}button.danger:hover{background:#6d332b}
+button.icon{padding:0;width:42px;min-width:42px}
+button:disabled{opacity:.45;cursor:default;background:var(--key)}
+button.ghost:disabled{background:transparent}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+input[type=text],input[type=url],input[type=search],input:not([type]),input[type=password],select{width:100%;border:1px solid var(--line);border-radius:10px;background:#0f2023;padding:9px 12px;min-height:42px}
+input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:0;border-color:transparent}
+input[type=file]{font-size:14px;max-width:100%;color:var(--dim)}
+input[type=file]::file-selector-button{font:inherit;color:var(--ink);background:var(--key);border:0;border-radius:8px;padding:8px 12px;margin-right:10px;cursor:pointer}
+input[type=range]{width:100%;accent-color:var(--acc);background:none;margin:0;min-height:24px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--acc);width:18px;height:18px;vertical-align:-3px;margin:0 6px 0 0}
+.card{background:var(--card);border-radius:14px;padding:18px;min-width:0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.spin{width:28px;height:28px;border:3px solid var(--key);border-top-color:var(--acc);border-radius:50%;animation:sp .8s linear infinite;margin:40px auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+.empty{padding:40px 16px;text-align:center;color:var(--dim)}
+.empty button{margin-top:12px}
 
-<section id="pair" class="wide"><h2>Connect to this TV</h2>
-<form id="pf"><label class="dim" for="code">Open TV Link on the TV and type the code it shows</label>
-<input id="code" inputmode="numeric" autocomplete="off" maxlength="6"><div class="row"><button class="main">Connect</button></div></form><p id="perr" class="bad" role="alert"></p></section>
+/* ---- pairing ---- */
+#pair{position:fixed;inset:0;display:grid;place-items:center;padding:16px;overflow:auto}
+#pair .card{width:min(420px,100%);padding:28px}
+#pair .brand{margin-bottom:18px}
+#code{font-size:28px;letter-spacing:.35em;text-align:center;margin:10px 0 14px}
+#pf button{width:100%}
 
-<section class="on wide" hidden id="showbox"><h2 id="showh">Slideshow on the TV</h2><div id="showt"></div><div id="shows" class="dim"></div>
-<div class="row ctl"><button data-s="prev">◀ Previous</button><button data-s="toggle" id="showpp">Pause</button><button data-s="next">Next ▶</button><button data-s="song" id="showsong">Next song</button><button data-s="stop">Stop</button></div></section>
+/* ---- app frame ---- */
+#app{display:grid;grid-template-columns:236px minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;grid-template-areas:"nav main" "bar bar";height:100vh;height:100dvh}
+#nav{grid-area:nav;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:16px 12px;gap:4px;min-height:0;overflow:auto}
+.brand{display:flex;gap:10px;align-items:center;padding:0 6px}
+.brand .logo{width:34px;height:34px;border-radius:10px;background:var(--acc);color:var(--accink);display:grid;place-items:center;flex:none}
+.brand b{display:block;font-size:17px;line-height:1.15}
+#tvname{display:block;color:var(--dim);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:160px}
+.conn{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim);padding:10px 8px 14px}
+.conn .dot{width:8px;height:8px;border-radius:50%;background:#6b7d7b;flex:none}
+.conn.on .dot{background:var(--acc);box-shadow:0 0 0 3px #5ec8a833}
+.conn.off .dot{background:var(--bad)}
+#conn.bad{color:var(--bad)}
+.tabs{display:flex;flex-direction:column;gap:2px}
+.nb{justify-content:flex-start;background:transparent;color:#cfe0dd;font-weight:500;padding:10px 12px;min-height:44px;gap:12px;width:100%;position:relative}
+.nb:hover{background:#13272a}
+.nb[aria-current]{background:var(--sel);color:var(--ink)}
+.nb[aria-current]::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:3px;background:var(--acc)}
+.nb .i{color:var(--dim)}.nb[aria-current] .i{color:var(--acc)}
+.nb .short{display:none}
+.nb .cnt{margin-left:auto;background:var(--key);border-radius:999px;padding:1px 8px;font-size:12px;color:var(--dim)}
+.navfoot{margin-top:auto;padding:12px 6px 0;display:flex;flex-direction:column;gap:6px}
+#sending{color:var(--acc);font-size:13px}
+.kbhint{justify-content:flex-start;background:transparent;color:var(--dim);font-size:13px;padding:6px 8px;min-height:34px}
+.kbhint:hover{background:#13272a;color:var(--ink)}
+#main{grid-area:main;overflow:auto;min-height:0;scroll-padding-bottom:20px}
+.view{padding:26px 32px 40px;max-width:1320px;margin:0 auto}
+.vh{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;min-height:44px}
+.vh p{margin:0;flex-basis:100%}
+.count{font-size:14px;font-weight:500;color:var(--dim);background:var(--key);border-radius:999px;padding:2px 10px;vertical-align:4px;margin-left:6px}
+.count:empty{display:none}
+.cols{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));align-items:start}
 
-<section class="on" hidden><h2>Now playing</h2><div id="ttl">Nothing is playing</div><div id="pmsg" class="dim"></div>
-<input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"><div class="dim" id="tm"></div>
-<div class="row ctl"><button data-p="prev" aria-label="Previous">⏮</button><button data-p="skip" data-v="-10000">−10 s</button><button data-p="toggle" id="pp" class="main">Play</button><button data-p="skip" data-v="10000">+10 s</button><button data-p="next" aria-label="Next">⏭</button><button data-p="stop" aria-label="Stop">⏹</button></div>
-<label class="lbl dim" for="vol">Volume <span id="voln"></span></label><div class="row" style="margin-top:0;align-items:center"><input id="vol" type="range" min="0" max="100" style="flex:4"><button data-k="MUTE" id="mute">Mute</button></div>
-<div id="tracks" hidden>
-<div class="row"><div><label class="lbl dim" for="audio">Sound</label><select id="audio"></select></div><div><label class="lbl dim" for="subs">Subtitles</label><select id="subs"></select></div></div>
-<div class="row" style="align-items:center"><span class="dim">Subtitle timing <b id="delay">0.0 s</b></span><button data-d="-500">Earlier</button><button data-d="500">Later</button></div>
+/* ---- remote ---- */
+.banner{background:#3a2f1c;color:#ffe3b0;border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:14.5px}
+.banner summary{cursor:pointer;color:#ffd27a;display:inline}
+.banner details{display:inline}.banner details[open]{display:block;margin-top:6px}
+.rgrid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:20px;align-items:start}
+.rpad{display:flex;flex-direction:column;align-items:center;gap:18px;padding:24px 18px}
+.rpad.off .dpad,.rpad.off .rkeys{opacity:.45}
+.dpad{position:relative;width:260px;height:260px;border-radius:50%;background:var(--card2);box-shadow:inset 0 0 0 1px var(--line)}
+.dpad button{position:absolute;background:transparent;border-radius:50%;width:84px;height:84px;padding:0}
+.dpad button:hover{background:#ffffff14}.dpad button.down-now,.rkeys button.down-now{background:#ffffff2e}
+.dpad .i{width:40px;height:40px}
+.dpad .up{left:88px;top:4px}.dpad .dn{left:88px;bottom:4px}.dpad .lt{left:4px;top:88px}.dpad .rt{right:4px;top:88px}
+.dpad .ok{left:82px;top:82px;width:96px;height:96px;background:var(--acc);color:var(--accink);font-weight:700;font-size:20px}
+.dpad .ok:hover,.dpad .ok.down-now{background:var(--acc2)}
+.rkeys{display:flex;gap:10px;justify-content:center;width:100%}
+.rkeys button{flex:1;flex-direction:column;gap:2px;min-height:58px;border-radius:16px;font-size:13px;padding:6px}
+.vol{display:flex;align-items:center;gap:8px;width:100%}
+.vol input{flex:1}
+.vol .vb{width:44px;min-width:44px;padding:0;border-radius:22px}
+.mute[aria-pressed=true]{background:#5a2a24;color:#ffd9cf}
+.voln{font-size:13px;color:var(--dim);text-align:center;width:100%}
+.voln.bad{color:var(--bad)}
+.rside{display:flex;flex-direction:column;gap:16px;min-width:0}
+.tools{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.tools .card h2{display:flex;align-items:center;gap:8px}
+.inrow{display:flex;gap:8px}.inrow input{flex:1;min-width:0}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:var(--key);border-radius:999px;min-height:34px;padding:5px 14px;font-size:14px;color:#d6e6e3}
+.chip[aria-pressed=true]{background:var(--acc);color:var(--accink);font-weight:600}
+.chip.add{background:transparent;box-shadow:inset 0 0 0 1px var(--line)}
+
+/* ---- TV screen ---- */
+#screenbox{display:flex;flex-direction:column;gap:10px}
+.scr{position:relative;aspect-ratio:16/9;background:#000;border-radius:12px;overflow:hidden;display:grid;place-items:center}
+#scr{width:100%;height:100%;object-fit:contain;display:block;user-select:none;-webkit-user-drag:none}
+#scr.touch{cursor:crosshair}
+.scrph{display:flex;flex-direction:column;align-items:center;gap:10px;color:#cfe0dd;text-align:center;padding:16px}
+.scrph .i{width:44px;height:44px;color:#4d6e6b}
+.scrbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#scrt{font-size:13.5px;color:var(--dim);flex:1;min-width:180px}
+.slot.big{max-width:1100px}
+
+/* ---- library ---- */
+.seg{display:inline-flex;background:var(--card);border-radius:12px;padding:4px;gap:4px}
+.seg button{background:transparent;min-height:36px;padding:6px 16px;border-radius:9px;color:var(--dim);font-weight:500}
+.seg button[aria-selected=true]{background:var(--key);color:var(--ink)}
+.sec{margin:26px 0 10px;display:flex;align-items:center;gap:10px}
+.sec h2{margin:0}
+.sec:first-child{margin-top:4px}
+.list{display:flex;flex-direction:column;background:var(--card);border-radius:14px;overflow:hidden}
+.lrow{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding-right:8px;min-height:58px}
+.lrow:first-child{border-top:0}
+.lrow:hover{background:#1a3134}
+.lmain{flex:1;min-width:0;display:flex;align-items:center;gap:14px;background:transparent;border-radius:0;padding:10px 6px 10px 16px;text-align:left;justify-content:flex-start;white-space:normal;min-height:58px}
+.lmain:hover{background:transparent}
+.lmain>.i{color:var(--acc);width:24px;height:24px}
+.lt{min-width:0;flex:1;display:flex;flex-direction:column}
+.lt b{font-weight:500;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.lt small{color:var(--dim);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lt small.acc{color:var(--acc)}
+.lt .ov{color:var(--dim);font-size:13px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:2px}
+.lrow .act{opacity:.0;transition:opacity .12s}
+.lrow:hover .act,.lrow:focus-within .act{opacity:1}
+@media (hover:none){.lrow .act{opacity:1}}
+.star[aria-pressed=true]{color:var(--acc)}
+.star[aria-pressed=true] .i,.badge.fav .i,.favmark .i{fill:currentColor}
+.favmark{color:var(--acc);padding:0 12px;display:flex}
+.hscroll{display:flex;gap:14px;overflow-x:auto;padding-bottom:8px;scroll-snap-type:x proximity}
+.cw{flex:0 0 220px;display:flex;flex-direction:column;align-items:stretch;gap:6px;background:transparent;padding:0;text-align:left;white-space:normal;scroll-snap-align:start}
+.cw:hover{background:transparent}.cw:hover .thumb{box-shadow:0 0 0 2px var(--acc)}
+.thumb{position:relative;aspect-ratio:16/9;border-radius:10px;background:var(--card2) center/cover no-repeat;display:grid;place-items:center;overflow:hidden;flex:none}
+.thumb>.i{width:34px;height:34px;color:#ffffffcc;filter:drop-shadow(0 1px 3px #0008)}
+.thumb .left{position:absolute;right:6px;top:6px;font-size:12px;background:#000a;border-radius:6px;padding:1px 6px}
+.prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:#0008}
+.prog i{display:block;height:100%;background:var(--acc)}
+.cw b{font-weight:500;font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.servers{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+.srv{display:flex;align-items:center;background:var(--card);border-radius:14px;padding-right:6px}
+.srv .lmain{border-radius:14px}
+.srv:hover{background:#1a3134}
+.fhead{display:flex;align-items:center;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.crumbs{display:flex;align-items:center;gap:2px;flex-wrap:wrap;min-width:0;flex:1;font-size:14px}
+.crumbs button{background:transparent;color:var(--dim);min-height:32px;padding:4px 8px;border-radius:8px;max-width:260px;overflow:hidden;text-overflow:ellipsis;display:inline-block;line-height:24px}
+.crumbs button:hover{background:var(--key);color:var(--ink)}
+.crumbs .sep{color:#4d6e6b}
+.crumbs [aria-current]{color:var(--ink)}
+.ftitle{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.ftitle h1{flex:1;min-width:200px;font-size:22px;overflow-wrap:anywhere}
+.about{position:relative;display:flex;gap:22px;padding:22px;border-radius:16px;background:var(--card) center/cover no-repeat;margin-bottom:18px;overflow:hidden}
+.about::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#0c181af2 0%,#0c181ad9 55%,#0c181a99 100%)}
+.about>*{position:relative}
+.about .poster{width:150px;flex:none;aspect-ratio:2/3;border-radius:10px;background:var(--card2) center/cover no-repeat;box-shadow:0 6px 20px #0008}
+.about h2{font-size:22px;color:var(--ink);margin:0 0 4px;font-weight:650}
+.facts{color:var(--acc);font-size:14px;margin-bottom:4px}
+.genres{color:var(--dim);font-size:14px;margin-bottom:10px}
+.story{max-width:760px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer;margin-bottom:14px}
+.story.open{-webkit-line-clamp:unset}
+.searchbox{position:relative;max-width:420px;flex:1;min-width:180px}
+.searchbox .i{position:absolute;left:11px;top:11px;color:var(--dim);pointer-events:none}
+.searchbox input{padding-left:38px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 14px}
+.tile{position:relative;display:flex;flex-direction:column;gap:6px;background:transparent;padding:0;text-align:left;white-space:normal;align-items:stretch;border-radius:10px}
+.tile:hover{background:transparent}
+.tile .pst{position:relative;aspect-ratio:2/3;border-radius:10px;background:var(--card) center/cover no-repeat;display:grid;place-items:center;overflow:hidden;transition:box-shadow .12s}
+.tile:hover .pst{box-shadow:0 0 0 2px var(--acc)}
+.tile .pst .i{width:40px;height:40px;color:#3f6461}
+.tile .pst.has .i{display:none}
+.tile .pst .badge{position:absolute;right:6px;top:6px;background:#000b;border-radius:50%;padding:3px;display:flex}
+.tile .pst .badge .i{width:16px;height:16px;color:var(--acc);display:block}
+.tile b{font-weight:500;font-size:14px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tile small{color:var(--dim);font-size:12.5px;line-height:1.3}
+.tile small.acc{color:var(--acc)}
+.ep .thumb{width:150px}
+.ep .thumb.small{width:72px}
+.ep.seen .lt b{color:var(--dim)}
+.ep .thumb .ck{color:var(--acc);width:26px;height:26px;filter:none}
+.ep .thumb.still .i{opacity:0;transition:opacity .12s}
+.ep:hover .thumb.still .i{opacity:1}
+.ep .thumb.still .ck{opacity:1}
+.sentinel{grid-column:1/-1;height:1px}
+.lfoot{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.ch-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.ch{position:relative;display:flex;align-items:center;background:var(--card);border-radius:12px;min-height:72px}
+.ch:hover{background:#1a3134}
+.ch .lmain{padding:10px 4px 10px 10px;gap:12px;border-radius:12px}
+.logo-box{width:64px;height:44px;border-radius:8px;background:#0b1719;display:grid;place-items:center;flex:none;overflow:hidden;font-weight:700;color:var(--dim);font-size:15px}
+.logo-box{position:relative}.logo-box img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;padding:3px;opacity:0}.logo-box.pic{color:transparent}.logo-box.pic img{opacity:1}
+.ch .lt small{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.ch.dead .lmain{opacity:.5}
+.ch.dead small{color:var(--bad)}
+.ch .side{display:flex;flex-direction:column}
+.ch .side button{min-height:34px;width:38px;min-width:38px;background:transparent}
+.ch .side button:hover{background:var(--key)}
+.ch:not(:hover):not(:focus-within) .side .act{opacity:0}
+@media (hover:none){.ch .side .act{opacity:1!important}}
+.note{font-size:14px;color:var(--dim)}
+
+/* ---- from this computer ---- */
+#drop{border:2px dashed #33585d;border-radius:14px;padding:34px 16px;text-align:center;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px}
+#drop .i{width:36px;height:36px;color:var(--acc)}
+#drop:hover,body.over #drop{border-color:var(--acc);background:#18322f}
+#picked{list-style:none;margin:12px 0 0;padding:0}
+#picked li{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+#picked li span.t{flex:1;min-width:0;overflow-wrap:anywhere}
+.btnrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#dropover{position:fixed;inset:0;z-index:60;background:#0c181ad9;display:none;place-items:center;pointer-events:none}
+body.over #dropover{display:grid}
+#dropover div{border:3px dashed var(--acc);border-radius:24px;padding:48px 60px;text-align:center;font-size:20px;font-weight:600;background:#10282a}
+#dropover .i{width:54px;height:54px;color:var(--acc);margin-bottom:10px}
+
+/* ---- queue ---- */
+#q{list-style:none;margin:0;padding:0;background:var(--card);border-radius:14px;overflow:hidden}
+.qr{display:flex;align-items:center;gap:4px;border-top:1px solid var(--line);min-height:64px;position:relative;padding-right:8px;cursor:pointer}
+.qr:first-child{border-top:0}
+.qr:hover{background:#1a3134}
+.qr.now{background:var(--sel)}
+.qr.old .qt{opacity:.6}
+.qr .grip{cursor:grab;color:#4d6e6b;width:34px;min-width:34px;min-height:56px;background:transparent;padding:0}
+.qr .grip:hover{color:var(--ink);background:transparent}
+.qr .num{width:30px;text-align:center;color:var(--dim);font-size:13px;flex:none}
+.qr.now .num{color:var(--acc)}
+.qt{flex:1;min-width:0;padding:10px 6px}
+.qt b{font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.qr.now .qt b{font-weight:650;color:var(--acc2)}
+.qt small{display:block;color:var(--dim);font-size:13px}
+.qt small.bad{color:var(--bad)}
+.qr .act{display:flex;gap:2px;opacity:0}
+.qr:hover .act,.qr:focus-within .act{opacity:1}
+@media (hover:none){.qr .act{opacity:1}}
+.qr .act button{background:transparent;width:38px;min-width:38px;min-height:38px;padding:0}
+.qr .act button:hover{background:var(--key)}
+.qr.drag{opacity:.4}
+.qr.before::before,.qr.after::after{content:"";position:absolute;left:0;right:0;height:3px;background:var(--acc);z-index:2}
+.qr.before::before{top:-2px}.qr.after::after{bottom:-2px}
+.live-tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.05em;background:#c9463a;color:#fff;border-radius:4px;padding:0 5px;margin-right:6px;vertical-align:1px}
+.played{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:14px;margin-bottom:10px;padding-right:8px}
+.played>button:first-child{flex:1;justify-content:flex-start;background:transparent;color:var(--dim);min-height:50px}
+.played.open{border-radius:14px 14px 0 0;margin-bottom:0;border-bottom:1px solid var(--line)}
+#q.joined{border-radius:0 0 14px 14px}
+.eq{display:inline-flex;gap:2px;align-items:flex-end;height:14px;width:16px}
+.eq i{width:3px;background:var(--acc);animation:eq 1s ease-in-out infinite}
+.eq i:nth-child(2){animation-delay:-.4s}.eq i:nth-child(3){animation-delay:-.7s}
+.eq.still i{animation:none;height:5px}
+@keyframes eq{0%,100%{height:4px}50%{height:14px}}
+
+/* ---- now playing bar ---- */
+#bar{grid-area:bar;background:#0a1517;border-top:1px solid var(--line);position:relative;z-index:20}
+#showbox{display:flex;align-items:center;gap:12px;padding:8px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#showbox .lt{flex:1;min-width:200px}
+#showbox .ctl{display:flex;gap:6px;flex-wrap:wrap}
+#showbox .ctl button{min-height:36px;padding:6px 12px;font-size:14px}
+#np{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,560px) minmax(0,1fr);gap:18px;align-items:center;padding:10px 18px}
+.npi{display:flex;align-items:center;gap:12px;min-width:0}
+.npi .art{width:48px;height:48px;border-radius:10px;background:var(--card2);display:grid;place-items:center;flex:none;color:var(--acc)}
+.npi .lt b{font-weight:600;-webkit-line-clamp:2}
+#pmsg{color:var(--dim);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#pmsg.bad{color:var(--bad);white-space:normal}
+.npc{display:flex;flex-direction:column;gap:4px;align-items:center;min-width:0}
+.tb{display:flex;gap:6px;align-items:center}
+.tb button{background:transparent;width:40px;min-width:40px;min-height:40px;padding:0;border-radius:50%}
+.tb button:hover{background:var(--key)}
+.tb .i{width:22px;height:22px}
+.tb #pp{width:46px;min-width:46px;min-height:46px;background:var(--ink);color:#0a1517}
+.tb #pp:hover{background:#fff}
+#seekrow{display:flex;gap:10px;align-items:center;width:100%;font-size:12.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+#seekrow span{min-width:44px}#tlen{text-align:right}
+#liverow{font-size:13px;color:var(--dim)}
+.npr{display:flex;align-items:center;gap:6px;justify-content:flex-end;min-width:0}
+.npr .vol{width:180px}
+.npr button.ghost{width:40px;min-width:40px;padding:0}
+#trkb[aria-expanded=true]{background:var(--key);color:var(--acc)}
+#npx,#npp{display:none}
+.pop{position:absolute;right:16px;bottom:calc(100% + 8px);width:min(380px,calc(100vw - 32px));background:#132629;border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:0 10px 40px #000a;z-index:30}
+.pop label{display:block;font-size:13px;color:var(--dim);margin:10px 0 4px}
+.pop label:first-child{margin-top:0}
+.delayrow{display:flex;align-items:center;gap:8px;margin-top:12px}
+.delayrow span{flex:1;font-size:14px}
+#addsub{width:100%;margin-top:14px}
+
+/* ---- menus, dialogs, toasts ---- */
+#menu{position:fixed;z-index:80;min-width:220px;max-width:320px;background:#132629;border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:0 10px 40px #000a;display:flex;flex-direction:column}
+.mi{justify-content:flex-start;background:transparent;min-height:40px;border-radius:8px;padding:8px 10px;gap:12px;font-size:14.5px;white-space:normal;text-align:left}
+.mi:hover,.mi:focus-visible{background:var(--key);outline:none}
+.mi .i{color:var(--dim);width:18px;height:18px}
+.mi.danger{color:var(--bad)}.mi.danger .i{color:var(--bad)}
+dialog{background:#132629;color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:22px;width:min(460px,calc(100vw - 32px));box-shadow:0 20px 60px #000c}
+dialog::backdrop{background:#0008}
+dialog h2{font-size:18px;color:var(--ink);margin-bottom:8px}
+dialog .fld{display:block;margin-top:12px}
+dialog .fld span{display:block;font-size:13px;color:var(--dim);margin-bottom:4px}
+dialog .btns{display:flex;gap:8px;margin-top:20px;align-items:center;flex-wrap:wrap}
+dialog .err{color:var(--bad);font-size:13.5px;margin:8px 0 0}
+.keys{width:100%;border-collapse:collapse;font-size:14.5px}
+.keys td{padding:7px 0;border-top:1px solid var(--line);vertical-align:top}
+.keys td:first-child{width:46%;padding-right:12px}
+kbd{display:inline-block;background:var(--key);border-radius:6px;padding:1px 7px;font:13px/1.5 ui-monospace,Menlo,monospace;border-bottom:2px solid #0d1f21;margin:1px 2px}
+#toasts{position:fixed;right:18px;bottom:calc(var(--barh) + 14px);z-index:70;display:flex;flex-direction:column;gap:8px;align-items:flex-end;max-width:calc(100vw - 36px)}
+.toast{display:flex;align-items:center;gap:6px;background:#e6f2ef;color:#0b1d1f;border-radius:12px;padding:6px 6px 6px 16px;box-shadow:0 8px 30px #0009;font-size:14.5px;max-width:440px;animation:tin .18s ease-out}
+.toast.out{opacity:0;transition:opacity .2s}
+.toast span{flex:1;padding:6px 0}
+.toast button{background:transparent;color:#0b5c4a;font-weight:700;min-height:34px;padding:4px 10px}
+.toast button:hover{background:#0b1d1f14}
+.toast .tx{width:34px;min-width:34px;padding:0;color:#4b5f5d}
+@keyframes tin{from{transform:translateY(8px);opacity:0}}
+
+/* ---- narrower windows ---- */
+@media (max-width:1180px){
+  .rgrid{grid-template-columns:320px minmax(0,1fr)}
+  #np{grid-template-columns:minmax(0,1fr) minmax(300px,440px) auto}
+  .npr .vol{width:120px}
+}
+@media (max-width:900px){
+  .rgrid{grid-template-columns:1fr}
+  .rpad{max-width:420px;margin:0 auto;width:100%}
+  .view{padding:20px 18px 32px}
+}
+@media (max-width:760px){
+  #app{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto;grid-template-areas:"nav" "main" "bar"}
+  #nav{flex-direction:row;flex-wrap:wrap;align-items:center;border-right:0;border-bottom:1px solid var(--line);padding:8px 10px 0;gap:0;overflow:visible}
+  .brand{flex:1;padding:0 4px}.brand .logo{width:28px;height:28px}
+  #tvname{max-width:none}
+  .conn{padding:4px 6px}
+  .tabs{flex-direction:row;width:100%;overflow-x:auto;gap:2px;padding-top:6px;scrollbar-width:none}
+  .tabs::-webkit-scrollbar{display:none}
+  .nb{width:auto;flex:none;flex-direction:column;gap:2px;font-size:12.5px;padding:6px 10px;min-height:52px;border-radius:10px 10px 0 0}
+  .nb[aria-current]::before{left:10px;right:10px;top:auto;bottom:0;width:auto;height:3px}
+  .nb .cnt{position:absolute;top:2px;right:2px;margin:0;font-size:10.5px;padding:0 5px}
+  .navfoot{display:none}
+  .nb .long{display:none}.nb .short{display:inline}
+  .view{padding:16px 12px 28px}
+  h1{font-size:21px}
+  #np{grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 10px}
+  .npc{grid-column:1/-1;grid-row:2}
+  #bar:not(.open) .npc{display:none}
+  .npr .vol,.npr #trkb,.npr .mute{display:none}
+  #bar.open .npr .vol,#bar.open .npr #trkb,#bar.open .npr .mute{display:flex}
+  #bar.open .npr{grid-column:1/-1;grid-row:3;justify-content:center}
+  #bar.open .npr .vol{width:auto;flex:1;max-width:320px}
+  #npx,#npp{display:inline-flex}
+  #bar.open #npp{display:none}
+  .about{flex-direction:column;padding:16px}
+  .about .poster{width:110px}
+  .tiles{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+  .ep .thumb{width:96px}
+  .lrow .act{opacity:1}
+  .ch-grid{grid-template-columns:1fr}
+  .cols{grid-template-columns:1fr}
+  .dpad{transform:scale(.9)}
+}
+</style></head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-logo" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="3"/><path d="M10 9.3v5.4l4.6-2.7z" fill="currentColor"/></symbol>
+<symbol id="i-remote" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3"/><circle cx="12" cy="8" r="2"/><path d="M10 14h.01M14 14h.01M10 17.5h.01M14 17.5h.01"/></symbol>
+<symbol id="i-library" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7.5 4v16M16.5 4v16M3 9h4.5M3 15h4.5M16.5 9H21M16.5 15H21"/></symbol>
+<symbol id="i-laptop" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="1.5"/><path d="M2 19.5h20"/></symbol>
+<symbol id="i-queue" viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7"/><path d="M15.5 14v6.5l5.5-3.25z" fill="currentColor"/></symbol>
+<symbol id="i-tv" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M8 2.5l4 3.5 4-3.5"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1"/><circle cx="15" cy="6" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="18" r="2"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M7.5 4.8v14.4c0 .8.9 1.3 1.6.8l11-7.2c.6-.4.6-1.3 0-1.7l-11-7.1c-.7-.5-1.6 0-1.6.8z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4" height="15" rx="1.2" fill="currentColor" stroke="none"/><rect x="14" y="4.5" width="4" height="15" rx="1.2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5.5v13L9 12z" fill="currentColor"/><path d="M5.5 5v14"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5.5v13L15 12z" fill="currentColor"/><path d="M18.5 5v14"/></symbol>
+<symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-back10" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 3.5v5h5"/><text x="12.6" y="15.6" font-size="8.2" text-anchor="middle" fill="currentColor" stroke="none" font-family="system-ui,sans-serif" font-weight="700">10</text></symbol>
+<symbol id="i-fwd10" viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/><path d="M20.5 3.5v5h-5"/><text x="11.4" y="15.6" font-size="8.2" text-anchor="middle" fill="currentColor" stroke="none" font-family="system-ui,sans-serif" font-weight="700">10</text></symbol>
+<symbol id="i-vol" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16 9a4.5 4.5 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+<symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></symbol>
+<symbol id="i-voldn" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M16 12h5"/></symbol>
+<symbol id="i-volup" viewBox="0 0 24 24"><path d="M4 9.5v5h3.5l5 4v-13l-5 4z"/><path d="M15.5 12h6M18.5 9v6"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-left" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></symbol>
+<symbol id="i-right" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></symbol>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 11L12 4l8.5 7"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5h4v5"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></symbol>
+<symbol id="i-arrowl" viewBox="0 0 24 24"><path d="M19 12H5M11 6l-6 6 6 6"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3.2l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 17.1 6.6 20l1.1-6.1-4.5-4.3 6.1-.8z"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.7" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.7" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-grip" viewBox="0 0 24 24"><g fill="currentColor" stroke="none"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="currentColor" stroke="none"/><path d="M8 12.3l2.7 2.7L16.3 9.4" stroke="#0a1517" stroke-width="2.4"/></symbol>
+<symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+<symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+<symbol id="i-film" viewBox="0 0 24 24"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 3v18M16 3v18M4 8h4M4 16h4M16 8h4M16 16h4M4 12h16"/></symbol>
+<symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5M12 7.5V12l3 2"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11A8 8 0 0 0 5.6 6.5L3.5 8.5"/><path d="M3.5 3.5v5h5M4 13a8 8 0 0 0 14.4 4.5l2.1-2"/><path d="M20.5 20.5v-5h-5"/></symbol>
+<symbol id="i-cc" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10.5 10a2.3 2.3 0 1 0 0 4M17 10a2.3 2.3 0 1 0 0 4"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4M7 9l5-5 5 5"/><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4"/></symbol>
+<symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12L20 4l-6 16-2.5-6.5z"/></symbol>
+<symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></symbol>
+<symbol id="i-cast" viewBox="0 0 24 24"><path d="M2 16.5a4.5 4.5 0 0 1 4.5 4.5M2 12.5A8.5 8.5 0 0 1 10.5 21M2 8.5V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><path d="M2 21h.01"/></symbol>
+<symbol id="i-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+<symbol id="i-live" viewBox="0 0 24 24"><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.6 5.6a9 9 0 0 0 0 12.8M18.4 5.6a9 9 0 0 1 0 12.8"/></symbol>
+<symbol id="i-listadd" viewBox="0 0 24 24"><path d="M4 6h12M4 11h12M4 16h7M18 13v8M14 17h8"/></symbol>
+<symbol id="i-listnext" viewBox="0 0 24 24"><path d="M4 6h9M4 11h9M4 16h6"/><path d="M15 9l6 4-6 4z" fill="currentColor"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+<symbol id="i-moveup" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+<symbol id="i-movedn" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+<symbol id="i-top" viewBox="0 0 24 24"><path d="M5 4h14M12 20V8M6.5 13.5L12 8l5.5 5.5"/></symbol>
+<symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16M4 17l3 3 3-3M13 6h7M13 12h5M13 18h3"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M10.6 5.1A10.4 10.4 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-2.6 3.5M6.6 6.6A16.7 16.7 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M3 3l18 18M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+<symbol id="i-expand" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></symbol>
+<symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></symbol>
+<symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></symbol>
+<symbol id="i-song" viewBox="0 0 24 24"><path d="M5 5.5v13L13 12z" fill="currentColor"/><path d="M15 6v12"/><circle cx="18.5" cy="16" r="2"/><path d="M20.5 16V6"/></symbol>
+</svg>
+
+<div id="pair" hidden><div class="card">
+<div class="brand"><span class="logo"><svg class="i"><use href="#i-logo"/></svg></span><div><b>TV Link</b><span class="dim small">Control the TV from this computer</span></div></div>
+<form id="pf"><label for="code">Open TV Link on the TV and type the 6-digit code it shows</label>
+<input id="code" inputmode="numeric" autocomplete="off" maxlength="6" aria-describedby="perr"><button class="main">Connect</button></form>
+<p id="perr" class="bad" role="alert" style="margin-top:10px"></p></div></div>
+
+<div id="app" hidden>
+<nav id="nav" aria-label="Sections">
+  <div class="brand"><span class="logo"><svg class="i"><use href="#i-logo"/></svg></span><div><b>TV Link</b><span id="tvname"></span></div></div>
+  <div class="conn" id="connbox"><span class="dot"></span><span id="conn" role="status">Not connected</span></div>
+  <div class="tabs">
+    <button class="nb" data-go="remote"><svg class="i"><use href="#i-remote"/></svg>Remote</button>
+    <button class="nb" data-go="library"><svg class="i"><use href="#i-library"/></svg>Library</button>
+    <button class="nb" data-go="computer"><svg class="i"><use href="#i-laptop"/></svg><span class="long">From this computer</span><span class="short">Computer</span></button>
+    <button class="nb" data-go="queue"><svg class="i"><use href="#i-queue"/></svg>Queue<span class="cnt" id="qcnt" hidden></span></button>
+    <button class="nb" data-go="screen"><svg class="i"><use href="#i-tv"/></svg>TV screen</button>
+    <button class="nb" data-go="more"><svg class="i"><use href="#i-settings"/></svg>Settings</button>
+  </div>
+  <div class="navfoot"><span id="sending"></span><button class="kbhint" id="kbhint" title="Keyboard shortcuts (?)"><svg class="i"><use href="#i-keyboard"/></svg>Keyboard shortcuts</button></div>
+</nav>
+
+<main id="main">
+<section class="view" id="v-remote" hidden>
+  <header class="vh"><h1>Remote</h1></header>
+  <div id="kbwarn" class="banner" hidden>Arrows and typing need TV Link keyboard 2 on the TV.
+    <details><summary>How to turn it on</summary>Once, on the TV: open Settings, then Common, then Input Method, and choose TV Link keyboard 2. The volume, the TV screen and touching it work without this.</details></div>
+  <div class="rgrid">
+    <div class="card rpad" id="rpad">
+      <div class="dpad">
+        <button class="up" data-key="UP" aria-label="Up" title="Up (↑)"><svg class="i"><use href="#i-up"/></svg></button>
+        <button class="lt" data-key="LEFT" aria-label="Left" title="Left (←)"><svg class="i"><use href="#i-left"/></svg></button>
+        <button class="ok" data-key="OK" title="OK (Enter)">OK</button>
+        <button class="rt" data-key="RIGHT" aria-label="Right" title="Right (→)"><svg class="i"><use href="#i-right"/></svg></button>
+        <button class="dn" data-key="DOWN" aria-label="Down" title="Down (↓)"><svg class="i"><use href="#i-down"/></svg></button>
+      </div>
+      <div class="rkeys">
+        <button data-key="BACK" title="Back (Backspace or Esc)"><svg class="i"><use href="#i-back"/></svg>Back</button>
+        <button data-key="HOME" title="Home (H)"><svg class="i"><use href="#i-home"/></svg>Home</button>
+        <button id="rpp" title="Play or pause (Space)"><svg class="i"><use href="#i-play"/></svg>Play / Pause</button>
+      </div>
+      <div class="vol"><button class="vb mute" aria-pressed="false" aria-label="Mute" title="Mute (M)"><svg class="i"><use href="#i-mute"/></svg></button>
+        <button class="vb" data-key="VOL_DOWN" aria-label="Volume down" title="Volume down (−)"><svg class="i"><use href="#i-voldn"/></svg></button>
+        <input type="range" class="vrange" min="0" max="100" aria-label="TV volume">
+        <button class="vb" data-key="VOL_UP" aria-label="Volume up" title="Volume up (+)"><svg class="i"><use href="#i-volup"/></svg></button></div>
+      <div class="voln"></div>
+    </div>
+    <div class="rside">
+      <div class="slot" id="slot-remote"></div>
+      <div class="tools">
+        <div class="card"><h2><svg class="i"><use href="#i-apps"/></svg>Open an app on the TV</h2><select id="apps" aria-label="Open a TV app"><option value="">Choose an app…</option></select></div>
+        <div class="card"><h2><svg class="i"><use href="#i-keyboard"/></svg>Type on the TV</h2>
+          <form id="tf"><label class="dim small" for="txt">Select a text box on the TV, such as a search box, then type here.</label>
+          <div class="inrow" style="margin-top:6px"><input id="txt" autocomplete="off" placeholder="Text to send"><button class="main icon" aria-label="Send" title="Send"><svg class="i"><use href="#i-send"/></svg></button></div>
+          <div class="btnrow"><button type="button" data-key="DELETE">Delete</button><button type="button" data-key="ENTER">Enter</button></div></form></div>
+        <div class="card"><h2><svg class="i"><use href="#i-globe"/></svg>Web page on the TV</h2>
+          <form id="wf"><div class="inrow"><input id="web" autocomplete="off" placeholder="Address or search" aria-label="Web address or words to search for"><button class="main icon" aria-label="Open on the TV" title="Open on the TV"><svg class="i"><use href="#i-send"/></svg></button></div></form>
+          <div class="chips" style="margin-top:10px" id="sites"></div>
+          <div class="btnrow"><button type="button" id="webx" class="ghost"><svg class="i"><use href="#i-x"/></svg>Close the browser</button></div></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-library" hidden>
+  <header class="vh"><h1>Library</h1><div class="seg" role="tablist" aria-label="Library">
+    <button role="tab" data-part="files"><svg class="i"><use href="#i-server"/></svg>Files</button>
+    <button role="tab" data-part="live"><svg class="i"><use href="#i-live"/></svg>Live TV</button></div></header>
+  <div id="lib"></div>
+</section>
+
+<section class="view" id="v-computer" hidden>
+  <header class="vh"><h1>From this computer</h1></header>
+  <div class="cols">
+    <div class="card" style="grid-column:1/-1"><h2>Play videos or music from this computer</h2>
+      <div id="drop" tabindex="0" role="button" aria-label="Choose videos from this computer"><svg class="i"><use href="#i-upload"/></svg><b>Drop videos or music anywhere on this page</b><span class="dim">or click here to choose. Subtitle files with the same name come along.</span></div>
+      <input id="pick" type="file" multiple hidden accept="video/*,audio/*,.mkv,.avi,.ts,.m2ts,.flv,.wmv,.mov,.mp4,.webm,.3gp,.srt,.vtt,.ass,.ssa,.sub">
+      <div id="pickbox" hidden><ul id="picked"></ul>
+        <div class="btnrow"><button class="main" data-at="now"><svg class="i"><use href="#i-play"/></svg>Play now</button><button data-at="next"><svg class="i"><use href="#i-listnext"/></svg>Play next</button><button data-at="end"><svg class="i"><use href="#i-listadd"/></svg>Add to queue</button><button id="pickx" class="ghost">Cancel</button></div></div>
+      <p class="dim small" style="margin:12px 0 0">The files are not copied to the TV: it plays them from here. Keep this page open, and this computer awake, while they play.</p></div>
+    <div class="card"><h2>Play a video link</h2><form id="vf"><label class="dim small" for="url">Address of a video file or stream</label>
+      <input id="url" type="url" placeholder="http://…/movie.mkv" style="margin-top:6px">
+      <div class="btnrow"><button class="main"><svg class="i"><use href="#i-play"/></svg>Play now</button><button type="button" id="addq"><svg class="i"><use href="#i-listadd"/></svg>Add to queue</button></div></form></div>
+    <div class="card"><h2>Show this computer on the TV</h2>
+      <p id="castt" class="dim"></p>
+      <label class="dim" id="castsl"><input type="checkbox" id="castsnd" checked>With sound</label>
+      <div class="btnrow"><button id="castb" class="main"><svg class="i"><use href="#i-cast"/></svg>Show this computer</button></div></div>
+  </div>
+</section>
+
+<section class="view" id="v-queue" hidden>
+  <header class="vh"><h1>Queue<span id="qn" class="count"></span></h1><span class="grow"></span>
+    <div class="searchbox"><svg class="i"><use href="#i-search"/></svg><input id="qq" type="search" placeholder="Search the queue" aria-label="Search the queue"></div>
+    <button id="clear" class="ghost"><svg class="i"><use href="#i-trash"/></svg>Clear the queue</button></header>
+  <div id="playedbox"></div>
+  <ol id="q"></ol>
+  <p class="dim small" style="margin-top:12px" id="qhelp">Click a video to play it. Drag the dots to change the order.</p>
+</section>
+
+<section class="view" id="v-screen" hidden>
+  <header class="vh"><h1>TV screen</h1><p class="dim">What the TV shows now. Click, hold or drag on the picture to touch the TV there.</p></header>
+  <div class="slot big" id="slot-screen">
+    <div id="screenbox">
+      <div class="scr"><img id="scr" alt="Live picture of the TV" hidden draggable="false">
+        <div class="scrph" id="scrph"><svg class="i"><use href="#i-tv"/></svg><span>See the TV screen here, and touch it with the mouse.</span></div></div>
+      <div class="scrbar"><button id="scrb" class="main"><svg class="i"><use href="#i-eye"/></svg>Show TV screen</button><span id="scrt"></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-more" hidden>
+  <header class="vh"><h1>Settings</h1></header>
+  <div class="cols">
+    <div class="card"><h2>Posters and details</h2><p id="tmdbt" class="dim"></p>
+      <form id="tmf"><input id="tmk" autocomplete="off" placeholder="TMDB API key" aria-label="TMDB API key">
+      <div class="btnrow"><button class="main">Save</button><button type="button" id="tmoff" class="ghost" hidden>Turn off</button></div></form></div>
+    <div class="card"><h2>Updates without a new app</h2><p class="dim small">The TV can get a new version of this page and of the channel lists by itself. It looks every few hours; you can ask it now.</p>
+      <div class="btnrow" style="margin-top:4px"><button id="cup"><svg class="i"><use href="#i-refresh"/></svg>Check for updates</button><button id="creload" class="main" hidden>Reload this page</button></div>
+      <p id="cupr" class="dim" role="status" style="margin-top:8px"></p></div>
+    <div class="card"><h2>Update the TV app</h2><p class="dim small">Choose the new TV Link file for the TV (it ends in .apk). The TV asks to install it.</p>
+      <input id="apk" type="file" accept=".apk" aria-label="Update file"><div class="btnrow"><button id="up"><svg class="i"><use href="#i-upload"/></svg>Send update</button></div><p id="upr" class="dim" role="status" style="margin-top:8px"></p></div>
+    <div class="card"><h2>Keyboard shortcuts</h2><div id="keylist"></div></div>
+    <div class="card"><h2>This TV</h2><p id="about" class="dim"></p>
+      <div class="btnrow"><button id="forget" class="ghost">Forget this TV on this computer</button></div></div>
+  </div>
+</section>
+</main>
+
+<footer id="bar" hidden>
+  <div id="showbox" hidden><span class="npi"><span class="art" id="showic"><svg class="i"><use href="#i-photo"/></svg></span></span>
+    <div class="lt"><b id="showh">Slideshow on the TV</b><small id="showt"></small><small id="shows"></small></div>
+    <div class="ctl"><button data-s="prev"><svg class="i"><use href="#i-prev"/></svg>Previous</button><button data-s="toggle" id="showpp">Pause</button><button data-s="next">Next<svg class="i"><use href="#i-next"/></svg></button><button data-s="song" id="showsong"><svg class="i"><use href="#i-song"/></svg>Next song</button><button data-s="stop"><svg class="i"><use href="#i-stop"/></svg>Stop</button></div></div>
+  <div id="np" hidden>
+    <div class="npi"><span class="art" id="npart"><svg class="i"><use href="#i-film"/></svg></span><div class="lt"><b id="ttl">Nothing is playing</b><span id="pmsg"></span></div></div>
+    <div class="npc">
+      <div class="tb">
+        <button data-p="prev" id="bprev" aria-label="Previous" title="Previous"><svg class="i"><use href="#i-prev"/></svg></button>
+        <button data-p="skip" data-v="-10000" class="skipb" aria-label="Back 10 seconds" title="Back 10 seconds (←)"><svg class="i"><use href="#i-back10"/></svg></button>
+        <button data-p="toggle" id="pp" aria-label="Play" title="Play (Space)"><svg class="i"><use href="#i-play"/></svg></button>
+        <button data-p="skip" data-v="10000" class="skipb" aria-label="Forward 10 seconds" title="Forward 10 seconds (→)"><svg class="i"><use href="#i-fwd10"/></svg></button>
+        <button data-p="next" id="bnext" aria-label="Next" title="Next"><svg class="i"><use href="#i-next"/></svg></button>
+        <button data-p="stop" aria-label="Stop" title="Stop"><svg class="i"><use href="#i-stop"/></svg></button>
+      </div>
+      <div id="seekrow"><span id="tcur">0:00</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position"><span id="tlen"></span></div>
+      <div id="liverow" hidden><span class="live-tag">LIVE</span>Previous and next change the channel</div>
+    </div>
+    <div class="npr">
+      <button class="ghost" id="trkb" aria-expanded="false" aria-controls="trk" aria-label="Sound and subtitles" title="Sound and subtitles"><svg class="i"><use href="#i-cc"/></svg></button>
+      <button class="ghost mute" aria-pressed="false" aria-label="Mute" title="Mute (M)"><svg class="i"><use href="#i-vol"/></svg></button>
+      <div class="vol"><input type="range" class="vrange" min="0" max="100" aria-label="TV volume"></div>
+      <button class="ghost icon" id="npp" aria-label="Play or pause"><svg class="i"><use href="#i-play"/></svg></button>
+      <button class="ghost icon" id="npx" aria-label="More controls" aria-expanded="false"><svg class="i"><use href="#i-expand"/></svg></button>
+    </div>
+  </div>
+  <div id="trk" class="pop" hidden role="dialog" aria-label="Sound and subtitles">
+    <div id="tracks" hidden>
+      <label for="audio">Sound</label><select id="audio"></select>
+      <label for="subs">Subtitles</label><select id="subs"></select>
+      <div class="delayrow"><span>Subtitle timing <b id="delay">0.0 s</b></span><button data-d="-500">Earlier</button><button data-d="500">Later</button></div>
+    </div>
+    <p id="notracks" class="dim small">The sound and subtitle choices show once the video plays.</p>
+    <button id="addsub"><svg class="i"><use href="#i-cc"/></svg>Add a subtitle file…</button>
+  </div>
+  <input id="subfile" type="file" accept=".srt,.vtt,.ass,.ssa,.sub,.txt" hidden>
+</footer>
 </div>
-<div class="row"><button id="addsub">Add a subtitle file…</button></div><input id="subfile" type="file" accept=".srt,.vtt,.ass,.ssa,.sub,.txt" hidden>
-</section>
 
-<section class="on" hidden><h2>Play from this computer</h2>
-<div id="drop" tabindex="0" role="button" aria-label="Choose videos from this computer"><b>Drop videos or music here</b><br><span class="dim">or click to choose. Add subtitle files with the same name and they come along.</span></div>
-<input id="pick" type="file" multiple hidden accept="video/*,audio/*,.mkv,.avi,.ts,.m2ts,.flv,.wmv,.mov,.mp4,.webm,.3gp,.srt,.vtt,.ass,.ssa,.sub">
-<div id="pickbox" hidden><ul id="picked"></ul>
-<div class="row"><button class="main" data-at="now">Play now</button><button data-at="next">Play next</button><button data-at="end">Add to queue</button><button id="pickx">Cancel</button></div></div>
-<p class="dim">The files are not copied to the TV: it plays them from here. Keep this page open, and this computer awake, while they play.</p>
-<h2 style="margin-top:18px">Play a video link</h2><form id="vf"><label class="dim" for="url">Video address</label><input id="url" type="url" placeholder="http://…/movie.mkv">
-<div class="row"><button class="main">Play now</button><button type="button" id="addq">Add to queue</button></div></form></section>
-
-<section class="on" hidden><h2>Queue <span id="qn" class="chip"></span></h2><ol id="q"></ol><div class="row"><button id="clear">Clear the queue</button></div></section>
-
-<section class="on" hidden><h2>Remote</h2><div class="pad">
-<button data-k="BACK">Back</button><button data-k="UP" aria-label="Up">▲</button><button data-k="HOME">Home</button>
-<button data-k="LEFT" aria-label="Left">◀</button><button data-k="OK">OK</button><button data-k="RIGHT" aria-label="Right">▶</button>
-<button data-k="VOL_DOWN">Vol −</button><button data-k="DOWN" aria-label="Down">▼</button><button data-k="VOL_UP">Vol +</button></div>
-<div class="row"><select id="app" aria-label="Open a TV app"><option value="">Open an app…</option></select></div>
-<form id="tf" style="margin-top:14px"><label class="dim" for="txt">Select a text box on the TV, then type here</label><input id="txt" autocomplete="off">
-<div class="row"><button>Send</button><button type="button" data-k="DELETE">Delete</button><button type="button" data-k="ENTER">Enter</button></div></form>
-<p id="res" class="bad" role="alert"></p></section>
-
-<section class="on" hidden><h2>Show this computer on the TV</h2>
-<p id="castt" class="dim"></p>
-<label class="dim" id="castsl"><input type="checkbox" id="castsnd" checked> With sound</label>
-<div class="row"><button id="castb" class="main">Show this computer</button></div>
-</section>
-
-<section class="on" hidden><h2>TV screen</h2><img id="scr" alt="Live picture of the TV" hidden><p id="scrt" class="dim"></p>
-<div class="row"><button id="scrb">Show TV screen</button></div>
-<h2 style="margin-top:18px">Update the TV app</h2><input id="apk" type="file" accept=".apk" aria-label="Update file"><div class="row"><button id="up">Send update</button></div><p id="upr" class="dim" role="status"></p></section>
-</main><script>
+<div id="menu" role="menu" hidden></div>
+<dialog id="dlg"></dialog>
+<div id="toasts" aria-live="polite"></div>
+<div id="dropover"><div><svg class="i"><use href="#i-upload"/></svg><br>Drop to play on the TV<br><span class="dim small">Subtitle files alone go to the video that is playing.</span></div></div>
+<script>
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
-let token=localStorage.token||'',id=localStorage.id||(localStorage.id=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('')),ws,seen=0,timer,wait=500,P={state:'idle'},Q={items:[],cur:''},S={on:false},drag=false,volDrag=false;
+let token=localStorage.token||'',id=localStorage.id||(localStorage.id=[...crypto.getRandomValues(new Uint8Array(12))].map(b=>b.toString(16).padStart(2,'0')).join('')),ws,seen=0,timer,wait=500,P={state:'idle'},Q={items:[],cur:''},S={on:false},drag=false,volDrag=false,TV={};
 const files=new Map(); // file id -> File, kept only while this page is open
+const places=new Map(); // what was watched how far: key -> [position, length, when]
 const VID=/\.(mkv|mp4|m4v|avi|mov|webm|ts|m2ts|mts|flv|wmv|mpg|mpeg|3gp|ogv|mp3|m4a|aac|flac|ogg|opus|wav|wma)$/i,SUB=/\.(srt|vtt|ass|ssa|sub|txt)$/i;
 const api=(p,o={})=>fetch('/api/'+p,{...o,headers:{'X-Token':token}});
-const show=on=>{$('#pair').hidden=on;$$('.on').forEach(e=>e.hidden=!on||(e.id==='showbox'&&!S.on))};
+const show=on=>{$('#pair').hidden=on;$('#app').hidden=!on;if(on)barUi()};
 const send=o=>{if(ws&&ws.readyState===1)ws.send(JSON.stringify(o));else say('Not connected to the TV')};
-let st;const say=m=>{$('#res').textContent=m;clearTimeout(st);st=setTimeout(()=>$('#res').textContent='',8000);if(m)toast(m)};
-const toast=m=>{const t=$('#conn');const o=t.textContent;t.textContent=m;t.classList.add('bad');setTimeout(()=>{t.classList.remove('bad');if(t.textContent===m)t.textContent=o},5000)};
+const say=m=>{if(m)note(m)};
 const clock=ms=>{const s=Math.max(0,Math.floor(ms/1000)),p=n=>String(n).padStart(2,'0');return s>=3600?`${Math.floor(s/3600)}:${p(Math.floor(s/60)%60)}:${p(s%60)}`:`${Math.floor(s/60)}:${p(s%60)}`};
-const mb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':Math.round(n/1e6)+' MB';
-const el=(t,props={},...kids)=>{const e=Object.assign(document.createElement(t),props);e.append(...kids);return e};
+const mb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':n>=1e7?Math.round(n/1e6)+' MB':(n/1e6).toFixed(1)+' MB';
+const el=(t,props={},...kids)=>{const e=Object.assign(document.createElement(t),props);e.append(...kids.filter(k=>k!=null&&k!==false));return e};
+const ic=(n,c='')=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('class','i '+c);s.setAttribute('aria-hidden','true');const u=document.createElementNS('http://www.w3.org/2000/svg','use');u.setAttribute('href','#i-'+n);s.append(u);return s};
+const btn=(icon,label,f,cls='ghost icon')=>{const b=el('button',{className:cls,title:label,onclick:e=>{e.stopPropagation();f(e,b)}},ic(icon));b.setAttribute('aria-label',label);return b};
+const host=u=>{try{return new URL(u).hostname.replace(/^(www|m)\./,'')}catch{return'the web'}};
 // The same file always gets the same id, so the TV remembers where it was, and its queue works again once the file is added again.
 function h53(s,seed){let a=0xdeadbeef^seed,b=0x41c6ce57^seed;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}
   a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return(4294967296*(2097151&b)+(a>>>0)).toString(16).padStart(14,'0')}
@@ -107,20 +626,22 @@ const mine=i=>i.dev===id&&i.path&&i.path.startsWith('/b/');
 
 function connect(){if(!token)return show(false);show(true);
   ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/');ws.binaryType='arraybuffer';
-  ws.onopen=()=>{pingAt=0;ws.send(JSON.stringify({t:'auth',token,files:true}))};
+  ws.onopen=()=>{pingAt=0;contentAsked=false;ws.send(JSON.stringify({t:'auth',token,files:true}))};
   ws.onmessage=e=>{const m=JSON.parse(e.data);seen=Date.now();
-    if(m.t==='state'){wait=500;if(m.touch!==undefined&&touchable!==!!m.touch){touchable=!!m.touch;$('#scr').style.cursor=touchable?'crosshair':'';$('#scr').title=touchable?'Click, hold or drag to touch the TV here':''}if(!timer)timer=setInterval(beat,3000);P=m.player||{state:'idle'};S=m.show||{on:false};castUi();
-      $('#conn').textContent='Connected · TV app '+m.version;volume(m);player();slideshow()}
-    else if(m.t==='queue'){Q=m;queue()}else if(m.t==='read')serve(m);else if(m.t==='res'&&m.msg)say(m.msg)};
+    if(m.t==='state'){wait=500;if(m.touch!==undefined&&touchable!==!!m.touch){touchable=!!m.touch;scrUi()}if(!timer)timer=setInterval(beat,3000);P=m.player||{state:'idle'};S=m.show||{on:false};const cv=TV.content;TV=m;if(cv!=null)TV.content=cv;if(!contentAsked){contentAsked=true;contentInfo()}castUi();
+      connText();$('#connbox').className='conn on';volume(m);player();slideshow();remoteUi()}
+    else if(m.t==='queue'){Q=m;queue()}else if(m.t==='read')serve(m);else if(m.t==='res'&&m.msg)say(m.msg)
+    else if(m.t==='positions'){places.clear();for(const k in m.map)places.set(k,m.map[k]);placesChanged()}
+    else if(m.t==='position'){places.set(m.key,m.v);placesChanged(m.key)}};
   ws.onclose=e=>{clearInterval(timer);timer=0;if(e.code===1008){token='';delete localStorage.token;show(false);$('#conn').textContent='Not connected';return}
-    $('#conn').textContent='Reconnecting…';setTimeout(connect,wait);wait=Math.min(wait*2,5000)}}
+    $('#conn').textContent='Reconnecting…';$('#connbox').className='conn off';setTimeout(connect,wait);wait=Math.min(wait*2,5000)}}
 // ---- Showing this computer's screen on the TV: H.264 from the browser's own encoder, in the phone's format ----
 // Pieces: [kind 1 setup / 2 picture / 3 sound][flags 1 = whole picture][8-byte time in µs][data].
 let cast=null;
 const castOk=()=>window.isSecureContext&&!!(navigator.mediaDevices&&navigator.mediaDevices.getDisplayMedia)&&!!window.VideoEncoder;
 function castUi(){const b=$('#castb'),t=$('#castt');
-  if(cast){b.textContent='Stop showing this computer';b.disabled=false;$('#castsl').hidden=true;t.textContent='The TV shows this computer'+(cast.sound?', with sound.':'.')+' Back on the TV remote also stops it.';return}
-  b.textContent='Show this computer';$('#castsl').hidden=!castOk();b.disabled=!castOk();t.textContent='';
+  if(cast){b.replaceChildren(ic('x'),'Stop showing this computer');b.disabled=false;$('#castsl').hidden=true;t.textContent='The TV shows this computer'+(cast.sound?', with sound.':'.')+' Back on the TV remote also stops it.';return}
+  b.replaceChildren(ic('cast'),'Show this computer');$('#castsl').hidden=!castOk();b.disabled=!castOk();t.textContent='';
   if(castOk())t.textContent="The TV shows this computer's screen, a window or a browser tab, live.";
   else if(window.isSecureContext)t.textContent='This browser cannot do it. Use a recent Chrome, Edge or Safari.';
   else{const f='chrome://flags/#unsafely-treat-insecure-origin-as-secure';
@@ -194,42 +715,187 @@ async function serve(m){const f=files.get(m.f);let out;
   if(!f){out=new Uint8Array(5);out[4]=1}
   else{const b=new Uint8Array(await f.slice(m.o,m.o+m.n).arrayBuffer());out=new Uint8Array(5+b.length);out.set(b,5);sent+=b.length}
   new DataView(out.buffer).setUint32(0,m.r);if(ws&&ws.readyState===1)ws.send(out);
-  if(!sendTimer)sendTimer=setInterval(()=>{const r=(sent-sentShown)/2;sentShown=sent;$('#sending').textContent=r>0?'Sending to the TV '+(r/1e6).toFixed(1)+' MB/s ·':'';if(!r){clearInterval(sendTimer);sendTimer=0}},2000)}
+  if(!sendTimer)sendTimer=setInterval(()=>{const r=(sent-sentShown)/2;sentShown=sent;$('#sending').textContent=r>0?'Sending to the TV '+(r/1e6).toFixed(1)+' MB/s':'';if(!r){clearInterval(sendTimer);sendTimer=0}},2000)}
 
-function volume(m){if(m.volumeMax==null)return;const v=$('#vol');v.max=m.volumeMax;if(!volDrag)v.value=m.volume;$('#voln').textContent=m.muted?'(muted)':m.volume+' of '+m.volumeMax;$('#mute').textContent=m.muted?'Unmute':'Mute'}
+// ---- small pieces of the page: messages, menus, questions ----
+let lastNote='';
+function note(text,action,act,done){const box=$('#toasts');
+  if(!action&&text===lastNote&&box.lastChild)return;lastNote=text;setTimeout(()=>{if(lastNote===text)lastNote=''},4000);
+  const t=el('div',{className:'toast',role:action?'alert':'status'},el('span',{textContent:text}));let used=false,gone=false;
+  const close=()=>{if(gone)return;gone=true;t.classList.add('out');setTimeout(()=>t.remove(),200);if(!used&&done)done()};
+  if(action)t.append(el('button',{textContent:action,onclick:()=>{used=true;act&&act();close()}}));
+  t.append(btn('x','Close',close,'tx'));
+  box.append(t);while(box.children.length>4)box.firstChild.remove();setTimeout(close,action?8000:5000)}
+let menuFrom=null;
+function menu(anchor,items){const m=$('#menu');if(!m.hidden&&menuFrom===anchor){closeMenu();return}closeMenu();
+  m.replaceChildren(...items.filter(Boolean).map(it=>{const b=el('button',{className:'mi'+(it.danger?' danger':''),disabled:!!it.off},it.icon?ic(it.icon):el('span',{className:'i'}),el('span',{textContent:it.label}));
+    b.setAttribute('role','menuitem');b.onclick=e=>{e.stopPropagation();closeMenu();it.act()};return b}));
+  m.hidden=false;const r=anchor.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;
+  let x=Math.max(8,Math.min(r.right-w,innerWidth-w-8)),y=r.bottom+4;if(y+h>innerHeight-8)y=Math.max(8,r.top-h-4);
+  m.style.left=x+'px';m.style.top=y+'px';menuFrom=anchor;anchor.setAttribute('aria-expanded','true');const f=m.querySelector('button:not(:disabled)');f&&f.focus()}
+function closeMenu(){const m=$('#menu');if(m.hidden)return;const back=m.contains(document.activeElement);m.hidden=true;if(menuFrom){menuFrom.setAttribute('aria-expanded','false');if(back)menuFrom.focus()}menuFrom=null}
+const moreBtn=(label,items)=>{const b=btn('dots',label,(e,b)=>menu(b,items()),'ghost icon more');b.setAttribute('aria-haspopup','menu');return b};
+$('#menu').addEventListener('keydown',e=>{const all=[...$$('#menu button:not(:disabled)')],i=all.indexOf(document.activeElement);
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();e.stopPropagation();const n=all[(i+(e.key==='ArrowDown'?1:-1)+all.length)%all.length];n&&n.focus()}
+  else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeMenu()}else if(e.key==='Tab')closeMenu()});
+document.addEventListener('pointerdown',e=>{const m=$('#menu');if(!m.hidden&&!m.contains(e.target)&&!(menuFrom&&menuFrom.contains(e.target)))closeMenu();
+  const t=$('#trk');if(!t.hidden&&!t.contains(e.target)&&!$('#trkb').contains(e.target))tracksOpen(false)},true);
+addEventListener('resize',closeMenu);$('#main').addEventListener('scroll',closeMenu,{passive:true});
+// A question in the middle of the page. Resolves with the fields' values (or true), or null when cancelled.
+function ask({title,text='',fields=[],ok='OK',danger=false,other=null,body=null,cancel='Cancel'}){return new Promise(res=>{const d=$('#dlg');let fin=false;
+  const done=v=>{if(fin)return;fin=true;d.close();res(v)};
+  const f=el('form',{noValidate:true},el('h2',{textContent:title}),text&&el('p',{className:'dim',textContent:text}),body);
+  const ins=fields.map(x=>{const i=el('input',{name:x.name,placeholder:x.ph||'',type:x.type||'text',value:x.value||'',autocomplete:'off'});f.append(el('label',{className:'fld'},el('span',{textContent:x.label}),i));return i});
+  const err=el('p',{className:'err',role:'alert'});f.append(err);
+  const row=el('div',{className:'btns'});if(other)row.append(el('button',{type:'button',className:'ghost',textContent:other.label,onclick:()=>{done(null);other.act()}}));
+  row.append(el('span',{className:'grow'}));if(cancel)row.append(el('button',{type:'button',className:'ghost',textContent:cancel,onclick:()=>done(null)}));
+  row.append(el('button',{className:danger?'danger':'main',textContent:ok}));f.append(row);
+  f.onsubmit=e=>{e.preventDefault();const v={};ins.forEach(i=>v[i.name]=i.value.trim());
+    for(const x of fields){const r=x.check?x.check(v[x.name]):true;if(r!==true){err.textContent=r;return}}done(fields.length?v:true)};
+  d.oncancel=e=>{e.preventDefault();done(null)};d.replaceChildren(f);d.showModal();(ins[0]||row.lastChild).focus()})}
+const isWebAddr=s=>/^https?:\/\/\S+$/i.test(s)||'Starts with http:// or https://';
+
+// ---- the sections ----
+const SECS=['remote','library','computer','queue','screen','more'];
+let sec=SECS.includes(localStorage.sec)?localStorage.sec:'remote';
+const scrollAt=new Map();
+function hstate(){return{sec,part:L.part,folder:L.folder}}
+function go(s,push=true){if(!SECS.includes(s))s='remote';const changed=s!==sec;if(changed)scrollAt.set(where(),$('#main').scrollTop);sec=s;localStorage.sec=s;
+  $$('.view').forEach(v=>v.hidden=v.id!=='v-'+s);$$('[data-go]').forEach(b=>b.dataset.go===s?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  placeScreen();closeMenu();if(push&&changed)history.pushState(hstate(),'');if(s==='more'&&!L.home&&token)loadHome().catch(()=>{});
+  if(s==='library')renderLib();else if(changed)$('#main').scrollTop=0;
+  if(s==='queue')queue()}
+const where=()=>sec==='library'?'lib:'+L.part+':'+L.folder:sec;
+$$('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+addEventListener('popstate',e=>{const s=e.state;if(!s)return;scrollAt.set(where(),$('#main').scrollTop);L.part=s.part||'files';L.folder=s.folder||'';saveLib();go(s.sec,false);if(s.sec==='library')renderLib()});
+
+// ---- the TV screen, in the Remote section and in its own ----
+function placeScreen(){const slot=$(sec==='remote'?'#slot-remote':'#slot-screen');if($('#screenbox').parentNode!==slot)slot.append($('#screenbox'));if(live&&!polling&&scrShown())frame()}
+const scrShown=()=>(sec==='remote'||sec==='screen')&&!document.hidden&&!!token;
+function scrUi(){const s=$('#scr');s.classList.toggle('touch',touchable);s.title=touchable?'Click, hold or drag to touch the TV here':'';
+  $('#scrb').replaceChildren(ic(live?'eyeoff':'eye'),live?'Hide TV screen':'Show TV screen');$('#scrb').className=live?'':'main';
+  if(!live){s.hidden=true;$('#scrph').hidden=false;$('#scrt').textContent=touchable?'Once shown, click, hold or drag on the picture to touch the TV.':''}}
+document.addEventListener('visibilitychange',()=>{if(live&&!polling&&scrShown())frame()});
+
+// ---- the remote ----
+function remoteUi(){const on=TV.keyboard!==false;$('#kbwarn').hidden=on;$('#rpad').classList.toggle('off',!on);
+  const playing=P.state==='playing';$('#rpp').replaceChildren(ic(playing?'pause':'play'),playing?'Pause':P.state&&P.state!=='idle'?'Play':'Play / Pause');
+  $('#about').textContent=($('#tvname').textContent||'The TV')+(TV.version?' · TV Link '+TV.version:'')+(TV.content!=null?' · content version '+TV.content:'')}
+const key=k=>send({t:'key',k});
+// Remote buttons react when pressed, not when let go, and the arrows repeat while held, like a real remote.
+$$('[data-key]').forEach(b=>{let rep=0,t0=0;const k=b.dataset.key,repeat=/^(UP|DOWN|LEFT|RIGHT|VOL_UP|VOL_DOWN|DELETE)$/.test(k);
+  const stop=()=>{clearTimeout(t0);clearInterval(rep);t0=rep=0;b.classList.remove('down-now')};
+  b.addEventListener('pointerdown',e=>{if(e.button!==0)return;e.preventDefault();b.classList.add('down-now');key(k);if(repeat)t0=setTimeout(()=>{rep=setInterval(()=>key(k),130)},450)});
+  ['pointerup','pointerleave','pointercancel'].forEach(n=>b.addEventListener(n,stop));
+  b.addEventListener('click',e=>{if(e.detail===0)key(k)})}); // Enter or Space on the button
+$('#rpp').onclick=()=>P.state&&P.state!=='idle'?send({t:'player',a:'toggle',v:0}):key('PLAY_PAUSE');
+const SITES=[['YouTube','https://m.youtube.com'],['Facebook','https://m.facebook.com'],['Google','https://www.google.com'],['ISP files','https://fs.plus.net.bd']];
+const webAddress=t=>{const s=t.trim();if(/^https?:\/\//i.test(s))return s;if(!s.includes(' ')&&/^[\w-]+(\.[\w-]+)+(:\d+)?(\/.*)?$/.test(s))return'https://'+s;return'https://www.google.com/search?q='+encodeURIComponent(s)};
+$('#sites').append(...SITES.map(([n,u])=>el('button',{type:'button',className:'chip',textContent:n,onclick:()=>{send({t:'web',url:u});offerScreen()}})));
+$('#wf').onsubmit=e=>{e.preventDefault();const v=$('#web').value;if(!v.trim())return;send({t:'web',url:webAddress(v)});$('#web').value='';offerScreen()};
+$('#webx').onclick=()=>send({t:'webclose'});
+const offerScreen=()=>{if(!live)note('Opening on the TV','Show TV screen',()=>{if(!live)$('#scrb').click()})};
+
+function volume(m){if(m.volumeMax==null)return;$$('.vrange').forEach(v=>{v.max=m.volumeMax;if(!volDrag)v.value=m.volume});
+  $$('.voln').forEach(n=>{n.textContent=m.muted?'Muted · volume '+m.volume+' of '+m.volumeMax:'Volume '+m.volume+' of '+m.volumeMax;n.classList.toggle('bad',!!m.muted)});
+  $$('.mute').forEach(b=>{b.setAttribute('aria-pressed',m.muted?'true':'false');b.setAttribute('aria-label',m.muted?'Sound on':'Mute');b.title=(m.muted?'Sound on':'Mute')+' (M)';if(b.closest('.npr'))b.replaceChildren(ic(m.muted?'mute':'vol'))})}
+$$('.mute').forEach(b=>b.onclick=()=>key('MUTE'));
+let volSent=0,volT=0;
+$$('.vrange').forEach(v=>{v.oninput=()=>{volDrag=true;const n=performance.now();clearTimeout(volT);if(n-volSent>150){volSent=n;send({t:'volume',v:+v.value})}else volT=setTimeout(()=>{volSent=performance.now();send({t:'volume',v:+v.value})},160)};
+  v.onchange=()=>{volDrag=false;clearTimeout(volT);send({t:'volume',v:+v.value})}});
+
+// ---- what plays now: the bar at the bottom ----
+const isLive=i=>!!i&&String(i.key||'').startsWith('live:');
+function fromText(i){if(!i)return'';if(isLive(i))return'Live TV';if(mine(i))return files.has(i.path.slice(3))?'From this computer':'From this computer: add the file here again to play it';
+  if(i.from)return'From '+i.from;if(i.url)return'From '+host(i.url);return''}
 function opts(sel,t){const s=$(sel);const key=JSON.stringify(t);if(s.dataset.k!==key){s.dataset.k=key;const all=(t.all||[]).length?t.all:[{id:-1,name:'None'}];s.replaceChildren(...all.map(o=>el('option',{value:o.id,textContent:o.name})))}
   if(document.activeElement!==s)s.value=t.now}
-function player(){const on=P.state&&P.state!=='idle',c=Q.items.find(i=>i.id===Q.cur);
-  $('#ttl').textContent=on?P.title:c?c.title:'Nothing is playing';
-  $('#pmsg').textContent=P.msg||({opening:'Starting…',paused:'Paused',waiting:'Waiting…'}[P.state]||'');
-  $('#pp').textContent=P.state==='playing'?'Pause':'Play';
-  $('#tm').textContent=on?clock(P.time)+(P.length?' / '+clock(P.length):''):'';if(!drag)$('#seek').value=on&&P.length?P.time/P.length*1000:0;
-  const tr=on&&(P.audio||P.subs);$('#tracks').hidden=!tr;
-  if(tr){if(P.audio)opts('#audio',P.audio);if(P.subs)opts('#subs',P.subs);$('#delay').textContent=((P.delay||0)/1000).toFixed(1)+' s'}}
-function slideshow(){const b=$('#showbox');b.hidden=!S.on||!token;if(!S.on)return;const music=S.mode==='music';
-  $('#showh').textContent=music?'Music on the TV':'Slideshow on the TV';
+function barUi(){const any=!$('#np').hidden||!$('#showbox').hidden;$('#bar').hidden=!any;
+  document.documentElement.style.setProperty('--barh',any?$('#bar').offsetHeight+'px':'0px')}
+new ResizeObserver(barUi).observe($('#bar'));
+function player(){const on=P.state&&P.state!=='idle',c=Q.items.find(i=>i.id===Q.cur),it=on?(Q.items.find(i=>i.id===P.id)||c):c,lv=isLive(it);
+  $('#np').hidden=!on&&!c;
+  const t=on?P.title:c?c.title:'Nothing is playing';$('#ttl').textContent=t;$('#ttl').title=t;
+  const msg=P.msg||({opening:'Starting…',paused:'Paused',waiting:'Waiting…'}[P.state]||'');
+  $('#pmsg').textContent=on?(msg||fromText(it)):c?'Stopped. Press play to go on.':'';$('#pmsg').classList.toggle('bad',P.state==='error');
+  $('#npart').replaceChildren(ic(lv?'live':it&&mine(it)?'laptop':'film'));
+  const playing=P.state==='playing',lab=playing?'Pause':'Play';
+  [$('#pp'),$('#npp')].forEach(b=>{b.replaceChildren(ic(playing?'pause':'play'));b.setAttribute('aria-label',lab);b.title=lab+' (Space)'});
+  $$('.skipb').forEach(b=>b.hidden=lv);$('#seekrow').hidden=lv;$('#liverow').hidden=!lv;
+  $('#bprev').title=lv?'Previous channel':'Previous';$('#bprev').setAttribute('aria-label',$('#bprev').title);
+  $('#bnext').title=lv?'Next channel':'Next';$('#bnext').setAttribute('aria-label',$('#bnext').title);
+  if(!drag){$('#tcur').textContent=on?clock(P.time):'0:00';$('#seek').value=on&&P.length?P.time/P.length*1000:0}
+  $('#tlen').textContent=on&&P.length?clock(P.length):'';$('#seek').disabled=!on||!P.length;
+  const tr=on&&(P.audio||P.subs);$('#tracks').hidden=!tr;$('#notracks').hidden=!!tr;$('#trkb').hidden=lv;
+  if(tr){if(P.audio)opts('#audio',P.audio);if(P.subs)opts('#subs',P.subs);$('#delay').textContent=((P.delay||0)/1000).toFixed(1)+' s'}
+  remoteUi();qNow();barUi()}
+function slideshow(){const b=$('#showbox');b.hidden=!S.on||!token;barUi();if(!S.on)return;const music=S.mode==='music';
+  $('#showh').textContent=music?'Music on the TV':'Slideshow on the TV';$('#showic').replaceChildren(ic(music?'music':'photo'));
   $('#showt').textContent=music?(S.song||'')+(S.artist?' — '+S.artist:''):'Photo '+(S.index+1)+' of '+S.count+(S.paused?' · paused':'');
   $('#shows').textContent=music?(S.dur?clock(S.pos)+' / '+clock(S.dur):'')+(S.songs>1?' · song '+(S.songIndex+1)+' of '+S.songs:'')+(S.paused?' · paused':''):(S.songs?'♪ '+S.song:'No music');
-  $('#showpp').textContent=S.paused?'Play':'Pause';$('#showsong').hidden=music||!S.songs}
-function queue(){const o=$('#q');o.replaceChildren();const n=Q.items.findIndex(i=>i.id===Q.cur);$('#qn').textContent=Q.items.length||'';
-  Q.items.forEach((i,x)=>{const away=mine(i)&&!files.has(i.path.slice(3));
-    const t=el('span',{className:'t',title:i.title},i.title,el('small',{className:away?'warn':''},away?'Add this file here again to play it':mine(i)?'From this computer':i.from?'From '+i.from:i.url?'Link':''));
-    const b=(txt,lab,f)=>el('button',{textContent:txt,onclick:f,ariaLabel:lab+' '+i.title,title:lab});
-    o.append(el('li',{className:x===n?'now':x<n?'old':''},t,
-      b('▲','Move up',()=>x>0&&send({t:'move',id:i.id,before:Q.items[x-1].id})),
-      b('▼','Move down',()=>x<Q.items.length-1&&send({t:'move',id:i.id,before:Q.items[x+2]?Q.items[x+2].id:''})),
-      b('▶','Play',()=>send({t:'jump',id:i.id})),b('✕','Remove',()=>send({t:'remove',ids:[i.id]}))))});
-  if(!Q.items.length)o.append(el('li',{className:'dim'},'The queue is empty'));player()}
+  $('#showpp').replaceChildren(ic(S.paused?'play':'pause'),S.paused?'Play':'Pause');$('#showsong').hidden=music||!S.songs}
+function tracksOpen(o){$('#trk').hidden=!o;$('#trkb').setAttribute('aria-expanded',o?'true':'false')}
+$('#trkb').onclick=()=>tracksOpen($('#trk').hidden);
+$('#npx').onclick=()=>{const o=!$('#bar').classList.contains('open');$('#bar').classList.toggle('open',o);$('#npx').setAttribute('aria-expanded',o);$('#npx').replaceChildren(ic(o?'down':'expand'));barUi()};
+$('#npp').onclick=()=>send({t:'player',a:'toggle',v:0});
 
-// Choosing files
+// ---- the queue ----
+let qShowPlayed=false,qDragId='';
+const qMove=(i,before)=>{send({t:'move',id:i.id,before});const a=Q.items.filter(x=>x.id!==i.id),k=before?a.findIndex(x=>x.id===before):a.length;a.splice(k<0?a.length:k,0,i);Q={...Q,items:a};queue()};
+function jumpTo(i){const before=P.state&&P.state!=='idle'?Q.cur:'',at=P.time||0;if(before===i.id&&P.state!=='error'){if(P.state==='paused')send({t:'player',a:'toggle',v:0});return}
+  send({t:'jump',id:i.id});if(before&&before!==i.id)note('Playing '+i.title,'Undo',()=>send({t:'jump',id:before,at}))}
+function queue(){const n=Q.items.findIndex(i=>i.id===Q.cur),q=$('#qq').value.trim();
+  $('#qn').textContent=Q.items.length||'';$('#qcnt').textContent=Q.items.length;$('#qcnt').hidden=!Q.items.length;
+  const many=new Set(Q.items.map(i=>i.from).filter(Boolean)).size>1; // who added it matters only when several did
+  const played=n>0?Q.items.slice(0,n):[];
+  const pb=$('#playedbox');pb.replaceChildren();
+  if(!q&&played.length){const r=el('div',{className:'played'+(qShowPlayed?' open':'')},
+      el('button',{onclick:()=>{qShowPlayed=!qShowPlayed;queue()},ariaExpanded:String(qShowPlayed)},ic(qShowPlayed?'up':'down'),'Played ('+played.length+')'),
+      el('button',{className:'ghost',textContent:'Clear played',onclick:async()=>{if(await ask({title:'Remove the '+played.length+' played videos?',text:'They go from the queue. Nothing is deleted from any computer or phone.',ok:'Remove'}))send({t:'remove',ids:played.map(i=>i.id)})}}));
+    pb.append(r)}
+  const rows=Q.items.map((i,x)=>[i,x]).filter(([i,x])=>q?matches(q,i.title):(qShowPlayed||x>=n||n<0));
+  const o=$('#q');o.replaceChildren(...rows.map(([i,x])=>qRow(i,x,n,many,!q)));
+  o.hidden=!rows.length&&!!played.length&&!q;o.classList.toggle('joined',!q&&qShowPlayed&&played.length>0);
+  if(!Q.items.length)o.append(el('li',{className:'empty'},el('b',{textContent:'The queue is empty'}),el('br'),'Videos you add play one after the other.',el('br'),
+    el('button',{className:'main',textContent:'Find something in the Library',onclick:()=>go('library')})));
+  else if(!rows.length&&q)o.append(el('li',{className:'empty',textContent:'Nothing found'}));
+  $('#qhelp').hidden=!Q.items.length||!!q;$('#clear').disabled=!Q.items.length;player()}
+function qRow(i,x,n,many,canDrag){const cur=x===n,away=mine(i)&&!files.has(i.path.slice(3)),lv=isLive(i);
+  const sub=[cur?(P.state&&P.state!=='idle'?'Now playing':'Stopped here'):x<n?'Played':'',i.ms>0?clock(i.ms):'',away?'':mine(i)?'From this computer':lv?'Live TV':i.url?host(i.url):'',!mine(i)&&many&&i.from?'added by '+i.from:''].filter(Boolean).join(' · ');
+  const li=el('li',{className:'qr'+(cur?' now':x<n?' old':''),title:i.title});li.dataset.id=i.id;
+  const grip=btn('grip','Move '+i.title,()=>{},'grip');grip.hidden=!canDrag;
+  const num=el('span',{className:'num'},cur?eq():String(x+1));
+  const t=el('div',{className:'qt'},el('b',{},lv?el('span',{className:'live-tag',textContent:'LIVE'}):null,i.title),
+    sub&&el('small',{textContent:sub}),away&&el('small',{className:'bad',textContent:'Add this file on this computer again to play it'}));
+  const nextUp=()=>{const a=Q.items.filter(z=>z.id!==i.id);return a[a.findIndex(z=>z.id===Q.cur)+1]};
+  const acts=el('div',{className:'act'},!cur&&btn('listnext','Play next',()=>{const b=nextUp();qMove(i,b?b.id:'')}),btn('x','Remove '+i.title,()=>send({t:'remove',ids:[i.id]})),
+    moreBtn('More for '+i.title,()=>[!cur&&{label:'Play now',icon:'play',act:()=>jumpTo(i)},!cur&&n>=0&&{label:'Play next',icon:'listnext',act:()=>{const b=nextUp();qMove(i,b?b.id:'')}},
+      x>0&&{label:'Move to the top',icon:'top',act:()=>qMove(i,Q.items[0].id)},x>0&&{label:'Move up',icon:'moveup',act:()=>qMove(i,Q.items[x-1].id)},
+      x<Q.items.length-1&&{label:'Move down',icon:'movedn',act:()=>qMove(i,Q.items[x+2]?Q.items[x+2].id:'')},{label:'Remove from the queue',icon:'trash',danger:true,act:()=>send({t:'remove',ids:[i.id]})}]));
+  li.append(grip,num,t,acts);li.onclick=()=>jumpTo(i);
+  if(canDrag){li.draggable=true;
+    li.ondragstart=e=>{qDragId=i.id;e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/x-tvlink-queue',i.id);setTimeout(()=>li.classList.add('drag'))};
+    li.ondragend=()=>{qDragId='';li.classList.remove('drag');$$('.qr.before,.qr.after').forEach(r=>r.classList.remove('before','after'))};
+    li.ondragover=e=>{if(!qDragId||qDragId===i.id)return;e.preventDefault();e.dataTransfer.dropEffect='move';const r=li.getBoundingClientRect(),up=e.clientY<r.top+r.height/2;
+      $$('.qr.before,.qr.after').forEach(z=>z!==li&&z.classList.remove('before','after'));li.classList.toggle('before',up);li.classList.toggle('after',!up)};
+    li.ondragleave=()=>li.classList.remove('before','after');
+    li.ondrop=e=>{if(!qDragId)return;e.preventDefault();e.stopPropagation();const up=li.classList.contains('before');li.classList.remove('before','after');
+      const it=Q.items.find(z=>z.id===qDragId);if(!it||qDragId===i.id)return;const a=Q.items.filter(z=>z.id!==qDragId);const k=a.findIndex(z=>z.id===i.id)+(up?0:1);qMove(it,a[k]?a[k].id:'')}}
+  return li}
+const eq=()=>el('span',{className:'eq'+(P.state==='playing'?'':' still'),ariaLabel:'Now'},el('i'),el('i'),el('i'));
+function qNow(){const r=$('#q .qr.now .eq');if(r)r.className='eq'+(P.state==='playing'?'':' still')}
+$('#qq').oninput=()=>queue();
+$('#clear').onclick=async()=>{if(Q.items.length&&await ask({title:'Clear the queue?',text:'Everything goes from the queue. The video that is playing goes on. Nothing is deleted from any computer or phone.',ok:'Clear',danger:true}))send({t:'clear'})};
+
+// ---- choosing files on this computer ----
 let picked=[];
 const base=n=>n.replace(/\.[^.]+$/,'').toLowerCase();
 function choose(list){const all=[...list];const v=all.filter(f=>VID.test(f.name)||/^(video|audio)\//.test(f.type));const s=all.filter(f=>SUB.test(f.name));
   if(!v.length&&s.length){addSubs(s[0]);return}
   if(!v.length){say('Those are not videos or music');return}
   picked=v.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true})).map(f=>({f,subs:s.filter(x=>base(x.name).startsWith(base(f.name))||(v.length===1))}));
-  $('#picked').replaceChildren(...picked.map(p=>el('li',{},el('span',{className:'t',title:p.f.name},p.f.name),el('span',{className:'dim'},mb(p.f.size)+(p.subs.length?' · subtitles':'')))));
-  $('#pickbox').hidden=false}
+  $('#picked').replaceChildren(...picked.map(p=>el('li',{},ic('film'),el('span',{className:'t',title:p.f.name},p.f.name),el('span',{className:'dim small'},mb(p.f.size)+(p.subs.length?' · subtitles':'')))));
+  $('#pickbox').hidden=false;if(sec!=='computer')go('computer');$('#pickbox .main').focus()}
 const b64=async f=>{const b=new Uint8Array(await f.arrayBuffer());let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(s)};
 const ext=n=>n.split('.').pop().toLowerCase();
 async function queueFiles(at){const items=[],back=[];
@@ -242,55 +908,309 @@ async function queueFiles(at){const items=[],back=[];
   if(items.length)send({t:'add',at,items});
   else if(back.length&&(at==='now'||back.some(i=>i.id===Q.cur&&P.state==='error')))send({t:'jump',id:(back.find(i=>i.id===Q.cur)||back[0]).id});
   if(back.length&&!items.length)say(back.length===1?'That file is in the queue already and can play again':'Those files are in the queue already and can play again');
+  else if(items.length&&at!=='now')say((items.length===1?'Added':items.length+' videos added')+(at==='next'?' to play next':' to the queue'));
   queue()}
 async function addSubs(f){if(!P.id&&!Q.cur){say('Play a video first, then add its subtitles');return}if(f.size>4e6){say('That file is too big for subtitles');return}
-  send({t:'subtext',name:f.name,ext:ext(f.name),b64:await b64(f)});say('')}
-$('#drop').onclick=()=>$('#pick').click();$('#drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#pick').click()}};
+  send({t:'subtext',name:f.name,ext:ext(f.name),b64:await b64(f)});say('Subtitles sent to the TV')}
+$('#drop').onclick=()=>$('#pick').click();$('#drop').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();$('#pick').click()}};
 $('#pick').onchange=e=>choose(e.target.files);
 $$('[data-at]').forEach(b=>b.onclick=()=>queueFiles(b.dataset.at));$('#pickx').onclick=()=>{picked=[];$('#pickbox').hidden=true;$('#pick').value=''};
-let dragN=0;addEventListener('dragenter',e=>{e.preventDefault();if(++dragN===1)document.body.classList.add('over')});
-addEventListener('dragleave',()=>{if(--dragN<=0){dragN=0;document.body.classList.remove('over')}});
+// Files dropped anywhere on the page; rows dragged in the queue are not files.
+const hasFiles=e=>!!e.dataTransfer&&[...e.dataTransfer.types].includes('Files');
+let dragN=0;addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();if(++dragN===1)document.body.classList.add('over')});
+addEventListener('dragleave',e=>{if(!hasFiles(e))return;if(--dragN<=0){dragN=0;document.body.classList.remove('over')}});
 addEventListener('dragover',e=>e.preventDefault());
-addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('over');if(token&&e.dataTransfer.files.length)choose(e.dataTransfer.files)});
-$('#addsub').onclick=()=>$('#subfile').click();$('#subfile').onchange=e=>{if(e.target.files[0])addSubs(e.target.files[0]);e.target.value=''};
+addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.classList.remove('over');if(token&&hasFiles(e)&&e.dataTransfer.files.length)choose(e.dataTransfer.files)});
+$('#addsub').onclick=()=>$('#subfile').click();$('#subfile').onchange=e=>{if(e.target.files[0])addSubs(e.target.files[0]);e.target.value='';tracksOpen(false)};
 // Leaving the page stops the TV from reading files kept here.
 addEventListener('beforeunload',e=>{const n=Q.items.findIndex(i=>i.id===Q.cur);if(Q.items.slice(Math.max(0,n)).some(i=>mine(i)&&files.has(i.path.slice(3)))){e.preventDefault();e.returnValue=''}});
 
 $('#pf').onsubmit=async e=>{e.preventDefault();$('#perr').textContent='';
   try{const r=await fetch('/api/pair',{method:'POST',body:JSON.stringify({code:$('#code').value.trim(),id,name:/Mac/.test(navigator.userAgent)?'Mac':/Windows/.test(navigator.userAgent)?'Windows PC':'Computer'})}),j=await r.json();
-  if(!r.ok){$('#perr').textContent=j.error;return}token=localStorage.token=j.token;$('#code').value='';connect()}catch{$('#perr').textContent='Could not reach the TV.'}};
-$$('[data-k]').forEach(b=>b.onclick=()=>send({t:'key',k:b.dataset.k}));
+  if(!r.ok){$('#perr').textContent=j.error;return}token=localStorage.token=j.token;$('#code').value='';connect();go(sec,false)}catch{$('#perr').textContent='Could not reach the TV.'}};
 $$('[data-p]').forEach(b=>b.onclick=()=>send({t:'player',a:b.dataset.p,v:+b.dataset.v||0}));
 $$('[data-s]').forEach(b=>b.onclick=()=>send({t:'showctl',a:b.dataset.s,v:0}));
 $$('[data-d]').forEach(b=>b.onclick=()=>send({t:'player',a:'subdelay',v:(P.delay||0)+ +b.dataset.d}));
 $('#audio').onchange=e=>send({t:'player',a:'audio',v:+e.target.value});$('#subs').onchange=e=>send({t:'player',a:'sub',v:+e.target.value});
-$('#seek').oninput=()=>{drag=true;$('#tm').textContent=clock(P.length*$('#seek').value/1000)};
+$('#seek').oninput=()=>{drag=true;$('#tcur').textContent=clock(P.length*$('#seek').value/1000)};
 $('#seek').onchange=()=>{drag=false;if(P.length)send({t:'player',a:'seek',v:Math.round(P.length*$('#seek').value/1000)})};
-$('#vol').oninput=()=>{volDrag=true};$('#vol').onchange=()=>{volDrag=false;send({t:'volume',v:+$('#vol').value})};
-const link=at=>{const u=$('#url').value.trim();if(!u)return;send({t:'add',at,items:[{url:u}]});$('#url').value=''};
+const link=at=>{const u=$('#url').value.trim();if(!u)return;send({t:'add',at,items:[{url:u}]});$('#url').value='';if(at!=='now')say('Added to the queue')};
 $('#vf').onsubmit=e=>{e.preventDefault();link('now')};$('#addq').onclick=()=>link('end');
-$('#clear').onclick=()=>{if(Q.items.length&&confirm('Remove everything from the queue?'))send({t:'clear'})};
 $('#tf').onsubmit=e=>{e.preventDefault();if($('#txt').value){send({t:'text',s:$('#txt').value});$('#txt').value=''}};
-$('#app').onfocus=async()=>{if($('#app').length>1)return;try{(await(await api('apps')).json()).apps.forEach(a=>$('#app').add(new Option(a.name,a.pkg)))}catch{say('Could not read the app list')}};
-$('#app').onchange=e=>{if(e.target.value)send({t:'launch',pkg:e.target.value});e.target.value=''};
+$('#apps').onfocus=async()=>{if($('#apps').length>1)return;try{(await(await api('apps')).json()).apps.forEach(a=>$('#apps').add(new Option(a.name,a.pkg)))}catch{say('Could not read the app list')}};
+$('#apps').onchange=e=>{if(e.target.value)send({t:'launch',pkg:e.target.value});e.target.value=''};
 $('#up').onclick=async()=>{const f=$('#apk').files[0];if(!f){$('#upr').textContent='Choose the update file first.';return}$('#upr').textContent='Sending…';
   try{const j=await(await api('update',{method:'POST',body:f})).json();$('#upr').textContent=j.result||j.error}catch{$('#upr').textContent='Sending failed. Try again.'}};
-let live=false,last='';
-async function frame(){if(!live)return;const t=performance.now();
-  try{const r=await api('screen');if(r.status===200){const u=URL.createObjectURL(await r.blob());$('#scr').src=u;$('#scr').hidden=false;if(last)URL.revokeObjectURL(last);last=u;$('#scrt').textContent=''}
+let live=false,last='',polling=false;
+async function frame(){if(!live||!scrShown()){polling=false;return}polling=true;const t=performance.now();
+  try{const r=await api('screen');if(r.status===200){const u=URL.createObjectURL(await r.blob());$('#scr').src=u;$('#scr').hidden=false;$('#scrph').hidden=true;if(last)URL.revokeObjectURL(last);last=u;$('#scrt').textContent=touchable?'Click, hold or drag on the picture to touch the TV.':''}
   else $('#scrt').textContent='Waiting for the TV. If it asks, tick "Don’t show again" and press Start now.'}catch{$('#scrt').textContent='No picture, trying again…'}
   setTimeout(frame,Math.max(30,300-(performance.now()-t)))}
 // Clicking, holding or dragging on the picture touches the TV there (if the TV has its screen-share helper).
 let touchable=false,tdown=false,tmove=0;
-function tpos(e){const r=$('#scr').getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height))}}
+function tpos(e){const s=$('#scr'),r=s.getBoundingClientRect(),k=Math.min(r.width/(s.naturalWidth||r.width),r.height/(s.naturalHeight||r.height)),w=(s.naturalWidth||r.width)*k,h=(s.naturalHeight||r.height)*k,l=r.left+(r.width-w)/2,t=r.top+(r.height-h)/2;
+  return{x:Math.min(1,Math.max(0,(e.clientX-l)/w)),y:Math.min(1,Math.max(0,(e.clientY-t)/h))}}
 $('#scr').addEventListener('pointerdown',e=>{if(!touchable||e.button!==0)return;e.preventDefault();$('#scr').setPointerCapture(e.pointerId);tdown=true;send({t:'touch',a:'down',...tpos(e)})});
 $('#scr').addEventListener('pointermove',e=>{if(!tdown)return;const n=performance.now();if(n-tmove<40)return;tmove=n;send({t:'touch',a:'move',...tpos(e)})});
 const tup=e=>{if(!tdown)return;tdown=false;send({t:'touch',a:'up',...tpos(e)})};
 $('#scr').addEventListener('pointerup',tup);$('#scr').addEventListener('pointercancel',tup);
 $('#scr').addEventListener('dragstart',e=>e.preventDefault());
-$('#scrb').onclick=()=>{live=!live;$('#scrb').textContent=live?'Hide TV screen':'Show TV screen';if(live){send({t:'screen'});frame()}else{$('#scr').hidden=true;$('#scrt').textContent=''}};
-// Space plays or pauses, unless typing.
-addEventListener('keydown',e=>{if(e.key===' '&&!/INPUT|SELECT|TEXTAREA|BUTTON/.test(document.activeElement.tagName)&&token){e.preventDefault();send({t:'player',a:'toggle',v:0})}});
-fetch('/api/hello').then(r=>r.json()).then(j=>$('#tvname').textContent='· '+j.name).catch(()=>{});
-connect();
+$('#scrb').onclick=()=>{live=!live;if(live){send({t:'screen'});$('#scrt').textContent='Asking the TV…';scrUi();if(!polling)frame()}else{scrUi()}};
+$('#scrph').onclick=()=>{if(!live)$('#scrb').click()};
+
+// ---- the library: file servers and live TV, kept by the TV ----
+const L={part:localStorage.libPart==='live'?'live':'files',folder:localStorage.libFolder||'',home:null,newest:localStorage.libNewest==='1',list:localStorage.liveList||'',group:'',fresh:false,chFresh:false};
+const saveLib=()=>{localStorage.libPart=L.part;localStorage.libFolder=L.folder};
+const ls=new Map(); // folder -> {d, at}
+let libGen=0;
+const lib=$('#lib');
+const loading=()=>el('div',{className:'spin',role:'status',ariaLabel:'Loading'});
+const failed=(m,again)=>el('div',{className:'empty'},el('div',{textContent:m}),el('button',{className:'main',textContent:'Try again',onclick:again}));
+async function loadHome(){const r=await api('lib');if(!r.ok)throw 0;L.home=await r.json();L.homeAt=Date.now();tmdbUi();return L.home}
+async function change(o){try{const r=await api('lib',{method:'POST',body:JSON.stringify(o)});const j=await r.json();if(j.servers)L.home=j;if(j.error)say(j.error);tmdbUi();return j}catch{say('The TV did not answer');return null}}
+function matches(q,...t){const all=t.join(' ').toLowerCase();return q.toLowerCase().split(/[ ._-]/).every(w=>!w||all.includes(w))}
+const natural=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
+const EXT=/\.[A-Za-z0-9]{2,4}$/,EP=/^(.*?)[ ._-]+(S\d{1,2}E\d{1,3}(?:-?E\d{1,3})?)[ ._-]*(.*)$/i;
+const tidy=n=>{n=n.replace(EXT,'');return n.includes(' ')?n:n.replace(/[._]/g,' ')};
+const trimE=s=>s.replace(/^[ \-.]+|[ \-.]+$/g,'');
+const dec=s=>{try{return decodeURIComponent(s)}catch{return s}};
+const clean=s=>s.replace(/\s*\[(tmdb|imdb|tvdb)[^\]]*\]/ig,'').trim()||s;
+function episodeName(f){const n=tidy(f),m=n.match(EP);if(!m)return n;const r=trimE(m[3]);return r?m[2].toUpperCase()+' · '+r:m[2].toUpperCase()}
+function fileTitle(u){const n=tidy(dec(u.replace(/\/+$/,'').split('/').pop())),m=n.match(EP);if(!m)return n;return[trimE(m[1]),m[2].toUpperCase(),trimE(m[3])].filter(Boolean).join(' · ')}
+const epKey=name=>{const m=name.replace(EXT,'').match(EP);return m?m[2].toUpperCase().slice(0,6):''};
+const done=p=>!!p&&p[1]>0&&p[0]>=p[1]-Math.max(15000,p[1]/33);
+function stats(o){const s=o.stats;if(!s)return'';const[n,w]=s;return!n?'':!w?n+' video'+(n===1?'':'s'):w>=n?'All '+n+' watched':w+' of '+n+' watched'}
+function facts(m){return[m.year,m.rating>0?'★ '+(+m.rating).toFixed(1):'',m.minutes>0?(Math.floor(m.minutes/60)?Math.floor(m.minutes/60)+'h ':'')+m.minutes%60+'m':'',m.seasons>0&&m.season==null?m.seasons+' season'+(m.seasons===1?'':'s'):''].filter(Boolean).join(' · ')}
+const playItem=(o,title)=>({url:o.url,title,subs:o.subs||[]});
+// Plays at once and offers to go back: a click on the wrong row is easy to undo.
+function playFiles(l,at){if(!l.length)return;const before=P.state&&P.state!=='idle'?Q.cur:'',pos=P.time||0,had=new Set(Q.items.map(i=>i.id));
+  if(!ws||ws.readyState!==1)return say('Not connected to the TV');send({t:'add',at,items:l});
+  if(at!=='now')return say((l.length===1?'Added':l.length+' videos added')+(at==='next'?' to play next':' to the queue'));
+  note('Playing '+l[0].title,'Undo',()=>{const added=Q.items.filter(i=>!had.has(i.id)).map(i=>i.id);if(before)send({t:'jump',id:before,at:pos});else send({t:'player',a:'stop',v:0});if(added.length)send({t:'remove',ids:added})})}
+// TMDB details: asked of the TV a few at a time, and kept while this page is open.
+const META=new Map(),metaQ=[];let metaRun=0;
+const likely=(name,url)=>/\((19|20)\d{2}\)/.test(name)||/tmdb-/i.test(url)||/^(season|series|s)\s*\d/i.test(name);
+function meta(u,first=false){if(!L.home||!L.home.tmdb)return Promise.resolve({});if(META.has(u))return META.get(u);
+  const p=new Promise(ok=>{metaQ[first?'unshift':'push']([u,ok]);pump()});META.set(u,p);return p}
+function pump(){while(metaRun<3&&metaQ.length){const[u,ok]=metaQ.shift();metaRun++;
+  api('meta?u='+encodeURIComponent(u)).then(r=>r.json()).then(m=>ok(m||{}),()=>{META.delete(u);ok({})}).finally(()=>{metaRun--;pump()})}}
+function metaDrop(){metaQ.splice(0).forEach(([u,ok])=>{META.delete(u);ok(null)})}
+const metaIO=new IntersectionObserver(es=>es.forEach(e=>{if(!e.isIntersecting)return;metaIO.unobserve(e.target);const f=e.target._meta;f&&f()}),{root:$('#main'),rootMargin:'400px'});
+
+$$('[data-part]').forEach(b=>b.onclick=()=>{const p=b.dataset.part;if(L.part===p&&(p==='live'||!L.folder))return;scrollAt.set(where(),$('#main').scrollTop);
+  if(L.part===p)L.folder=''; // Files again, from a folder: back to the start
+  L.part=p;saveLib();history.pushState(hstate(),'');renderLib()});
+function openFolder(u){scrollAt.set(where(),$('#main').scrollTop);metaDrop();L.folder=u;L.part='files';saveLib();history.pushState(hstate(),'');renderLib()}
+function renderLib(){$$('[data-part]').forEach(b=>b.setAttribute('aria-selected',b.dataset.part===L.part?'true':'false'));closeMenu();lib._ep=null;
+  const g=++libGen;if(!token)return;(L.part==='live'?renderLive:L.folder?renderFolder:renderHome)(g)}
+const restoreScroll=()=>requestAnimationFrame(()=>{$('#main').scrollTop=scrollAt.get(where())||0});
+const lrow=({icon,title,sub,subAcc,click,end=[],cls=''})=>el('div',{className:'lrow '+cls},
+  el('button',{className:'lmain',onclick:click,title},typeof icon==='string'?ic(icon):icon,el('span',{className:'lt'},el('b',{textContent:title}),sub&&el('small',{className:subAcc?'acc':'',textContent:sub}))),...end);
+const secHead=(t,...end)=>el('div',{className:'sec'},el('h2',{textContent:t}),el('span',{className:'grow'}),...end);
+
+async function renderHome(g){if(!L.home){lib.replaceChildren(loading());try{await loadHome()}catch{if(g===libGen)lib.replaceChildren(failed('The TV did not answer.',renderLib));return}}
+  else if(Date.now()-(L.homeAt||0)>15000){const was=JSON.stringify(L.home);loadHome().then(h=>{if(g===libGen&&JSON.stringify(h)!==was)drawHome(g,true)},()=>{})} // what was opened lately, from other phones too
+  drawHome(g)}
+function drawHome(g,keep){if(g!==libGen||!L.home)return;const y=$('#main').scrollTop,h=L.home,out=[],roots=(h.servers||[]).map(s=>s.url);
+  const going=[...places].filter(([k,p])=>roots.some(r=>k.startsWith(r))&&!done(p)&&p[0]>30000).sort((a,b)=>b[1][2]-a[1][2]).slice(0,12);
+  if(going.length){out.push(secHead('Continue watching'));
+    out.push(el('div',{className:'hscroll'},...going.map(([u,p])=>{const th=el('span',{className:'thumb'},ic('play'),el('span',{className:'left',textContent:clock(p[1]-p[0])+' left'}),el('span',{className:'prog'},el('i',{style:`width:${Math.min(100,p[0]/p[1]*100)}%`})));
+      const dir=u.slice(0,u.lastIndexOf('/')+1);meta(dir).then(m=>{if(!m)return;const e=m.episodes&&m.episodes[epKey(dec(u.split('/').pop()))];const pic=(e&&e.still)||m.backdrop||'';if(pic)th.style.backgroundImage=`url("${pic}")`});
+      return el('button',{className:'cw',title:fileTitle(u),onclick:()=>playFiles([{url:u,title:fileTitle(u)}],'now')},th,el('b',{textContent:fileTitle(u)}))})))}
+  const favs=(h.favs||[]).filter(f=>f.kind!=='channel');
+  if(favs.length){out.push(secHead('Favourites'),el('div',{className:'list'},...favs.map(f=>{const dir=f.kind==='dir';
+    return lrow({icon:dir?'folder':'play',title:f.title||fileTitle(f.url),sub:stats(f),click:()=>dir?openFolder(f.url):playFiles([{url:f.url,title:f.title||fileTitle(f.url)}],'now'),
+      end:[!dir&&btn('listadd','Add to queue',()=>playFiles([{url:f.url,title:f.title||fileTitle(f.url)}],'end'),'ghost icon act'),favBtn(true,async()=>{await change({op:'fav-',url:f.url});renderLib()})]})})))}
+  out.push(secHead('File servers',el('button',{className:'ghost',onclick:addServer},ic('plus'),'Add a server')));
+  if(!(h.servers||[]).length)out.push(el('p',{className:'dim',textContent:"Add the address of a file server, such as your internet provider's."}));
+  else out.push(el('div',{className:'servers'},...h.servers.map(s=>el('div',{className:'srv'},el('button',{className:'lmain',onclick:()=>openFolder(s.url),title:s.url},ic('server'),el('span',{className:'lt'},el('b',{textContent:s.name}),el('small',{textContent:s.url}))),
+    moreBtn('More for '+s.name,()=>[{label:'Remove this server',icon:'trash',danger:true,act:async()=>{if(await ask({title:'Remove '+s.name+'?',text:'Only the server goes from the list. What was watched is kept.',ok:'Remove',danger:true})){await change({op:'server-',url:s.url});renderLib()}}}])))));
+  if(!h.tmdb)out.push(el('p',{className:'note',style:'margin-top:10px'},'Posters, story and ratings are off. ',el('a',{href:'#',textContent:'Turn them on in Settings',onclick:e=>{e.preventDefault();go('more')}}),'.'));
+  const recent=h.recent||[];
+  if(recent.length)out.push(secHead('Opened lately',el('button',{className:'ghost',textContent:'Clear',onclick:async()=>{await change({op:'recent-'});renderLib()}})),
+    el('div',{className:'list'},...recent.map(r=>lrow({icon:'history',title:r.name,sub:stats(r),click:()=>openFolder(r.url)}))));
+  lib.replaceChildren(...out);if(keep)$('#main').scrollTop=y;else restoreScroll()}
+const favBtn=(on,f)=>{const b=btn('star',on?'Remove from favourites':'Add to favourites',f,'ghost icon star');b.setAttribute('aria-pressed',on?'true':'false');return b};
+async function addServer(){const v=await ask({title:'Add a file server',text:'Such as your internet provider\'s file server. The TV reads its folders itself.',ok:'Add',
+  fields:[{name:'name',label:'Name',ph:'ISP files'},{name:'url',label:'Address',ph:'https://…',type:'url',check:isWebAddr}]});
+  if(v){await change({op:'server+',name:v.name,url:v.url});renderLib()}}
+
+function crumbs(d){const u=d&&d.url||L.folder,srv=((L.home&&L.home.servers)||[]).filter(s=>u.startsWith(s.url)).sort((a,b)=>b.url.length-a.url.length)[0];
+  const c=[['Files','']];if(srv){c.push([srv.name,srv.url]);let acc=srv.url;u.slice(srv.url.length).split('/').filter(Boolean).forEach(s=>{acc+=s+'/';c.push([clean(dec(s)),acc])})}
+  else c.push([d&&d.title||clean(dec(u.replace(/\/+$/,'').split('/').pop())),u]);
+  const nav=el('nav',{className:'crumbs',ariaLabel:'Folders'});
+  c.forEach(([n,cu],k)=>{if(k)nav.append(el('span',{className:'sep',textContent:'›'}));const b=el('button',{textContent:n,title:n,onclick:()=>cu===L.folder?0:openFolder(cu)});if(k===c.length-1)b.setAttribute('aria-current','page');nav.append(b)});return nav}
+async function renderFolder(g){const u=L.folder;let c=ls.get(u);
+  const head=d=>el('div',{className:'fhead'},btn('arrowl','Up one folder',()=>openFolder(d&&d.parent&&d.parent!==u?d.parent:''),'ghost icon'),crumbs(d));
+  if(!L.home)await loadHome().catch(()=>{});if(g!==libGen)return;
+  if(!c||L.fresh||Date.now()-c.at>120000){const fresh=L.fresh;L.fresh=false;lib.replaceChildren(head(c&&c.d),loading());let d;
+    try{d=await(await api('ls?u='+encodeURIComponent(u)+(fresh?'&r=1':''))).json()}catch{d={error:'The TV did not answer.'}}
+    if(g!==libGen)return;if(d.error){lib.replaceChildren(head(null),failed(d.error,renderLib));return}c={d,at:Date.now()};ls.set(u,c);if(ls.size>40)ls.delete(ls.keys().next().value)}
+  drawFolder(c.d,head(c.d),g)}
+let folderQ='';
+function drawFolder(d,head,g){const u=d.url||L.folder,all=d.items||[];
+  const vids=()=>all.filter(e=>!e.dir).sort(sorter);
+  const seenOf=e=>e.watched||done(places.get(e.url));
+  const act=async o=>{await change(o);ls.delete(L.folder);if(g===libGen)renderLib()};
+  const playFrom=(e,at)=>{const v=shown().filter(x=>!x.dir),k=v.indexOf(e);playFiles((at==='now'?v.slice(k,k+50):[e]).map(x=>playItem(x,fileTitle(x.url))),at)};
+  const title=el('div',{className:'ftitle'},el('h1',{textContent:d.title||clean(dec(u.replace(/\/+$/,'').split('/').pop()))}),
+    (()=>{const v=all.filter(e=>!e.dir);return v.length>1?el('button',{onclick:()=>{const s=vlist();playFiles(s.map(x=>playItem(x,fileTitle(x.url))),'now')}},ic('play'),'Play all'):null})(),
+    favBtn(!!d.fav,()=>act({op:d.fav?'fav-':'fav+',url:u,title:d.title,kind:'dir'})),
+    moreBtn('More for this folder',()=>{const v=vids();return[{label:'Play all',icon:'play',off:!v.length,act:()=>playFiles(v.map(x=>playItem(x,fileTitle(x.url))),'now')},
+      {label:'Add all to the queue',icon:'listadd',off:!v.length,act:()=>playFiles(v.map(x=>playItem(x,fileTitle(x.url))),'end')},
+      {label:'Mark all watched',icon:'ok',off:!v.length,act:()=>act({op:'seen',v:true,urls:v.map(x=>x.url)})},
+      {label:'Mark all not watched',icon:'x',off:!v.length,act:()=>act({op:'seen',v:false,urls:v.map(x=>x.url)})},
+      {label:L.newest?'Sort by name':'Newest first',icon:'sort',act:()=>{L.newest=!L.newest;localStorage.libNewest=L.newest?'1':'0';draw()}},
+      {label:'Look again on the server',icon:'refresh',act:()=>{L.fresh=true;renderLib()}}]}));
+  const sorter=(a,b)=>(!!b.dir-!!a.dir)||(L.newest?String(b.date||'').localeCompare(String(a.date||'')):natural(a.name,b.name));
+  const shown=()=>all.filter(e=>matches(folderQ,e.name)).sort(sorter);
+  if(L.lastFolder!==u){folderQ='';L.lastFolder=u}
+  const search=all.length>12?el('div',{className:'searchbox'},ic('search'),el('input',{type:'search',value:folderQ,placeholder:'Search '+all.length+' here',ariaLabel:'Search this folder',oninput:e=>{folderQ=e.target.value;draw(true)}})):null;
+  const about=el('div');const body=el('div');
+  let M=null;
+  // The details at the top of a movie's, series' or season's folder.
+  if(likely(dec(u.replace(/\/+$/,'').split('/').pop()),u))meta(u,true).then(m=>{if(!m||g!==libGen||!m.title)return;M=m;drawAbout();draw(true)});
+  function drawAbout(){if(!M||folderQ)return about.replaceChildren();const v=vids(),k=v.findIndex(e=>!seenOf(e)),e=v[k<0?0:k],p=e&&places.get(e.url);
+    const box=el('div',{className:'about'},M.poster&&el('div',{className:'poster',style:`background-image:url("${M.poster}")`}),
+      el('div',{style:'min-width:0;flex:1'},el('h2',{textContent:M.title+(M.season!=null?' · Season '+M.season:'')}),el('div',{className:'facts',textContent:facts(M)}),
+        (M.genres||[]).length?el('div',{className:'genres',textContent:M.genres.join(', ')}):null,
+        M.overview&&el('div',{className:'story',textContent:M.overview,title:'Click to read all',onclick:e=>e.currentTarget.classList.toggle('open')}),
+        el('div',{className:'row'},e&&el('button',{className:'main',onclick:()=>playFrom(e,'now')},ic('play'),(p&&p[0]>30000&&!done(p)?'Go on with ':'Play ')+(v.length>1?episodeName(e.name).split(' · ')[0]:'')),
+          v.length>1&&el('button',{onclick:()=>playFiles(v.map(x=>playItem(x,fileTitle(x.url))),'end')},ic('listadd'),'Add all to queue'))));
+    if(M.backdrop)box.style.backgroundImage=`url("${M.backdrop}")`;about.replaceChildren(box)}
+  function draw(keepScroll){drawAbout();const s=shown(),dirs=s.filter(e=>e.dir),vs=s.filter(e=>!e.dir),out=[];
+    if(!s.length)out.push(el('div',{className:'empty',textContent:all.length?'Nothing found':'This folder is empty'}));
+    const posters=L.home&&L.home.tmdb&&dirs.some(e=>likely(e.name,e.url));
+    if(dirs.length){const box=el('div',{className:posters?'tiles':'list'});out.push(box);more(box,dirs,posters?tile:folderRow)}
+    if(vs.length){if(dirs.length)out.push(secHead(vs.length+' video'+(vs.length===1?'':'s')));const box=el('div',{className:'list'});out.push(box);more(box,vs,epRow)}
+    body.replaceChildren(...out);if(!keepScroll)restoreScroll()}
+  function folderRow(e){const st=stats(e),all=st.startsWith('All');
+    return lrow({icon:all?ic('check'):'folder',title:e.name,sub:[st,String(e.date||'').slice(0,10)].filter(Boolean).join(' · '),click:()=>openFolder(e.url),end:[e.fav&&el('span',{className:'favmark',title:'Favourite'},ic('star'))]})}
+  function tile(e){const st=stats(e),pst=el('span',{className:'pst'},ic('film')),sub=el('small'),b=el('button',{className:'tile',title:e.name,onclick:()=>openFolder(e.url)},pst,el('b',{textContent:e.name}),sub,st&&el('small',{className:'acc',textContent:st}));
+    if(st.startsWith('All'))pst.append(el('span',{className:'badge',title:'All watched'},ic('check')));
+    if(e.fav)pst.append(el('span',{className:'badge fav',style:'left:6px;right:auto',title:'Favourite'},ic('star')));
+    if(likely(e.name,e.url)){b._meta=()=>meta(e.url).then(m=>{if(!m)return;if(m.poster){pst.style.backgroundImage=`url("${m.poster}")`;pst.classList.add('has')}sub.textContent=[facts(m),(m.genres||[]).slice(0,2).join(', ')].filter(Boolean).join(' · ')});metaIO.observe(b)}
+    return b}
+  function epRow(e){const p=places.get(e.url),seen=seenOf(e),ep=M&&M.episodes&&M.episodes[epKey(e.name)];
+    const th=el('span',{className:'thumb'+(ep&&ep.still?' still':'')+(M&&M.episodes?'':' small')},ic(seen?'check':'play',seen?'ck':''),!seen&&p&&p[1]>0&&p[0]>0?el('span',{className:'prog'},el('i',{style:`width:${Math.min(100,p[0]/p[1]*100)}%`})):null);
+    if(ep&&ep.still)th.style.backgroundImage=`url("${ep.still}")`;
+    const name=ep&&ep.name?episodeName(e.name).split(' · ')[0]+' · '+ep.name:episodeName(e.name);
+    const sub=[!seen&&p&&p[1]>0&&p[0]>0?clock(p[1]-p[0])+' left':'',e.size>0?mb(e.size):'',String(e.date||'').slice(0,10),(e.subs||[]).length?'subtitles':''].filter(Boolean).join(' · ');
+    const r=el('div',{className:'lrow ep'+(seen?' seen':'')},el('button',{className:'lmain',title:'Play '+name+(vlist().length>1?', then the ones after it':''),onclick:()=>playFrom(e,'now')},th,
+      el('span',{className:'lt'},el('b',{textContent:name}),sub&&el('small',{textContent:sub}),ep&&ep.overview&&el('span',{className:'ov',textContent:ep.overview}))),
+      btn('listadd','Add to queue',()=>playFrom(e,'end'),'ghost icon act'),
+      moreBtn('More for '+name,()=>[{label:'Play, then the ones after it',icon:'play',act:()=>playFrom(e,'now')},
+        p&&p[0]>0&&!seen&&{label:'Play from the start',icon:'back10',act:async()=>{await change({op:'seen',v:false,url:e.url});playFrom(e,'now');ls.delete(L.folder)}},
+        {label:'Play next',icon:'listnext',act:()=>playFrom(e,'next')},{label:'Add to the queue',icon:'listadd',act:()=>playFrom(e,'end')},
+        {label:seen?'Mark not watched':'Mark watched',icon:seen?'x':'ok',act:()=>act({op:'seen',v:!seen,url:e.url})},
+        {label:e.fav?'Remove from favourites':'Add to favourites',icon:'star',act:()=>act({op:e.fav?'fav-':'fav+',url:e.url,title:fileTitle(e.url),kind:'video'})}]));
+    r.dataset.u=e.url;return r}
+  const vlist=()=>shown().filter(x=>!x.dir);
+  lib._ep=k=>{if(!$('#menu').hidden||g!==libGen)return;(k?[...lib.querySelectorAll(`.ep[data-u="${CSS.escape(k)}"]`)]:[...lib.querySelectorAll('.ep')]).forEach(r=>{const e=all.find(x=>x.url===r.dataset.u);if(e)r.replaceWith(epRow(e))})};
+  lib.replaceChildren(...[head,title,search&&el('div',{style:'margin-bottom:16px;display:flex'},search),about,body].filter(Boolean));draw()}
+// Long folders (a thousand movies) are shown a part at a time, as they scroll into view.
+function more(box,arr,f,n=120){let i=0;const step=()=>{const fr=document.createDocumentFragment();arr.slice(i,i+n).forEach(x=>fr.append(f(x)));i+=n;box.append(fr);
+  if(i<arr.length){const s=el('div',{className:'sentinel'});box.append(s);const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){io.disconnect();s.remove();step()}},{root:$('#main'),rootMargin:'900px'});io.observe(s)}};step()}
+function placesChanged(k){if(sec!=='library'||L.part!=='files')return;if(L.folder){lib._ep&&lib._ep(k);return}
+  clearTimeout(placesChanged.t);placesChanged.t=setTimeout(()=>{if(sec==='library'&&L.part==='files'&&!L.folder&&$('#menu').hidden&&!$('#dlg').open)drawHome(libGen,true)},1000)}
+
+// ---- live TV ----
+const chCache=new Map();let chTry=0;
+async function renderLive(g){if(!L.home){lib.replaceChildren(loading());try{await loadHome()}catch{if(g===libGen)lib.replaceChildren(failed('The TV did not answer.',renderLib));return}}
+  if(g!==libGen)return;const h=L.home,lists=h.lists||[];
+  const tabs=[['fav','Favourites'],['recent','Recent'],...(h.mine>0?[['mine','My channels']]:[]),...lists.map(l=>[l.url,l.name+' ('+(l.count||0)+')'])];
+  const sel=tabs.some(t=>t[0]===L.list)?L.list:(tabs[3]||tabs[2]||tabs[0])[0],isList=lists.some(l=>l.url===sel);
+  const chips=el('div',{className:'chips',role:'tablist',ariaLabel:'Channel lists'},...tabs.map(([k,n])=>{const b=el('button',{className:'chip',textContent:n,onclick:()=>{L.list=k;L.group='';chQ='';localStorage.liveList=k;renderLib()}});b.setAttribute('aria-pressed',k===sel?'true':'false');return b}),
+    el('button',{className:'chip add',onclick:addList},ic('plus'),'Add a list'));
+  const top=el('div',{style:'display:flex;flex-direction:column;gap:12px;margin-bottom:16px'},chips);const body=el('div');
+  lib.replaceChildren(top,body);
+  let c=chCache.get(sel);if(c)draw(c);else body.replaceChildren(loading());
+  let d;try{d=await(await api('ch?l='+encodeURIComponent(sel)+(L.chFresh?'&r=1':''))).json()}catch{d={error:'The TV did not answer.'}}L.chFresh=false;
+  if(g!==libGen)return;if(d.error){body.replaceChildren(failed(d.error,renderLib));return}
+  chCache.set(sel,d);draw(d);
+  clearTimeout(chTry);if(d.trying)chTry=setTimeout(()=>{if(g===libGen&&sec==='library')renderLib()},15000); // the TV is trying them now: look again soon
+  function draw(d){const all=(d.channels||[]).slice().sort((a,b)=>!!a.dead-!!b.dead);
+    const groups=[...new Set(all.map(c=>c.group).filter(Boolean))].sort(natural);if(L.group&&!groups.includes(L.group))L.group='';
+    const out=[];
+    if(groups.length>1)out.push(el('div',{className:'chips'},...['',...groups].map(gr=>{const b=el('button',{className:'chip',textContent:gr||'All',onclick:()=>{L.group=gr;draw(d)}});b.setAttribute('aria-pressed',L.group===gr?'true':'false');return b})));
+    const list=el('div');
+    const refill=()=>{const shown=all.filter(c=>(!L.group||c.group===L.group)&&matches(chQ,c.name||'',c.group||''));
+      list.replaceChildren(shown.length?el('div',{className:'ch-grid'},...shown.map(c=>chCard(c,sel,isList))):
+        el('div',{className:'empty',textContent:all.length?'Nothing found':sel==='fav'?'Channels you mark with a star show here.':sel==='recent'?'Channels you played lately show here.':'No channels'}))};
+    if(all.length>12)out.push(el('div',{className:'searchbox'},ic('search'),el('input',{type:'search',value:chQ,placeholder:'Search '+all.length+' channels',ariaLabel:'Search channels',oninput:e=>{chQ=e.target.value;refill()}})));
+    if(d.trying)out.push(el('p',{className:'note',textContent:'The TV is checking which channels work…'}));
+    top.replaceChildren(chips,...out);refill();body.replaceChildren(list);
+    if(isList){const dead=all.filter(c=>c.dead).length,l=lists.find(x=>x.url===sel);
+      body.append(el('div',{className:'lfoot'},dead?el('p',{className:'note',textContent:dead+' channel'+(dead===1?'':'s')+' did not work when the TV last tried. Links like these often stop; get the list again later.'}):null,
+        el('div',{className:'row'},/^(https?:|builtin:)/.test(sel)&&el('button',{onclick:()=>{L.chFresh=true;chCache.delete(sel);renderLib()}},ic('refresh'),'Get this list again'),
+          el('button',{onclick:async e=>{e.currentTarget.disabled=true;await change({op:'check',url:sel});renderLib()}},ic('ok'),'Check channels'),
+          el('button',{className:'ghost',onclick:async()=>{if(await ask({title:'Remove '+(l?l.name:'this list')+'?',text:'Its channels go from the TV. Favourite channels from it stay in Favourites.',ok:'Remove',danger:true})){await change({op:'list-',url:sel});chCache.delete(sel);L.list='';renderLib()}}},ic('trash'),'Remove this list'))))}}}
+let chQ='';
+function chCard(c,sel,isList){const lg=el('span',{className:'logo-box'},(c.name||'?').slice(0,2).toUpperCase()); // the letters show until the logo comes
+  if(/^https?:/.test(c.logo||'')){const im=el('img',{src:c.logo,alt:'',loading:'lazy',referrerPolicy:'no-referrer',onload:()=>lg.classList.add('pic'),onerror:()=>im.remove()});lg.append(im)}
+  const about=[c.dead?'Not working now':'',c.web?'Live page on '+host(c.url):'',!L.group?c.group:''].filter(Boolean).join(' · ');
+  const items=[sel==='mine'&&{label:'Remove this channel',icon:'trash',danger:true,act:async()=>{await change({op:'ch-',url:c.url});chCache.delete(sel);renderLib()}},
+    !c.web&&{label:'Add to the queue',icon:'listadd',act:()=>playFiles([{url:c.url,title:c.name}],'end')}].filter(Boolean);
+  return el('div',{className:'ch'+(c.dead?' dead':'')},el('button',{className:'lmain',title:'Play '+c.name,onclick:()=>playChannel(c,sel,isList)},lg,el('span',{className:'lt'},el('b',{textContent:c.name}),about&&el('small',{textContent:about}))),
+    el('div',{className:'side'},favBtn(!!c.fav,async()=>{await change({op:c.fav?'fav-':'fav+',url:c.url,title:c.name,kind:'channel',logo:c.logo||'',group:c.group||'',web:!!c.web});chCache.delete(sel);c.fav=!c.fav;renderLib()}),
+      items.length?(()=>{const m=moreBtn('More for '+c.name,()=>items);m.classList.add('act');return m})():null))}
+// A live TV channel, with the others of its list and group, so channel up and down go through them.
+function playChannel(c,sel,isList){const before=P.state&&P.state!=='idle'?Q.cur:'',at=P.time||0;if(!ws||ws.readyState!==1)return say('Not connected to the TV');
+  send({t:'live',l:sel,group:isList?L.group:'',url:c.url});const b=Q.items.find(i=>i.id===before);
+  if(before&&!isLive(b))note('Playing '+c.name,'Undo',()=>send({t:'jump',id:before,at}));else say('Playing '+c.name)}
+async function addList(){let file=false;const v=await ask({title:'Add live TV',text:'A channel list (M3U) adds all its channels. A link to one channel\'s stream adds it to My channels. The TV gets the list itself, so it keeps working without this computer.',ok:'Add',
+    fields:[{name:'name',label:'Name',ph:'Bangla channels'},{name:'url',label:'Address',ph:'https://….m3u or ….m3u8',type:'url',check:isWebAddr}],other:{label:'Choose a file…',act:()=>{file=true}}});
+  if(file){const i=el('input',{type:'file',accept:'.m3u,.m3u8,.txt,audio/x-mpegurl,application/x-mpegurl'});i.onchange=async()=>{const f=i.files[0];if(!f)return;if(f.size>3.5e6)return say('That file is too big for a channel list');
+      const text=await f.text();if(!/#EXTINF/i.test(text)&&!text.includes('http'))return say('That is not a channel list (M3U)');const name=f.name.replace(/\.[^.]+$/,'');
+      const r=await change({op:'list+',name,text});if(r&&!r.error){L.list='file:'+name.slice(0,60);localStorage.liveList=L.list}renderLib()};i.click();return}
+  if(!v)return;const r=await change({op:'list+',name:v.name,url:v.url});if(r&&!r.error&&(r.lists||[]).some(l=>l.url===v.url)){L.list=v.url;localStorage.liveList=v.url}renderLib()}
+
+// ---- settings ----
+function tmdbUi(){const on=!!(L.home&&L.home.tmdb);$('#tmdbt').textContent=on?'On. Posters, story, ratings and episode names come from TMDB (themoviedb.org). To change the key, type the new one.':
+  'Posters, story, ratings and episode names can come from TMDB (themoviedb.org). Make a free account there, then in Settings, API, copy the API key (or the read access token) here. It is kept on the TV.';$('#tmoff').hidden=!on}
+$('#tmf').onsubmit=async e=>{e.preventDefault();const k=$('#tmk').value.trim();if(k.length<16)return say('That key looks too short');const r=await change({op:'tmdb',key:k});
+  if(r&&!r.error){$('#tmk').value='';META.clear();say(r.tmdb?'Posters and details are on':'Posters and details are off')}};
+$('#tmoff').onclick=async()=>{const r=await change({op:'tmdb',key:''});if(r&&!r.error){META.clear();say('Posters and details are off')}};
+// Soft updates: the TV fetches new content (this page, channel lists) without a new app.
+let contentAsked=false;
+const connText=()=>{$('#conn').textContent='Connected · TV app '+(TV.version||'')+(TV.content!=null?' · content '+TV.content:'')};
+async function contentInfo(){try{const r=await api('content');if(!r.ok)throw 0;const j=await r.json();if(j.version!=null){TV.content=j.version;remoteUi();connText()}}catch{}}
+$('#cup').onclick=async()=>{const b=$('#cup'),o=$('#cupr');b.disabled=true;o.className='dim';o.textContent='Checking… this can take half a minute.';$('#creload').hidden=true;
+  let t='';try{const r=await api('content?check=1');if(!r.ok)throw new Error(r.status===404?'this TV app does not have updates yet':'the TV answered '+r.status);const j=await r.json(),res=String(j.result||'');
+    if(j.version!=null)TV.content=j.version;
+    if(/^up to date/.test(res))t='Up to date.';
+    else if(/^took update/.test(res)){t='Updated. Reload this page to see the new version.';$('#creload').hidden=false}
+    else if(/needs a newer app/.test(res))t='This update needs a newer TV app first.';
+    else{o.className='bad';t='Could not check: '+(j.error||res.replace(/^failed:\s*/,'')||'no answer')}}
+  catch(e){o.className='bad';t='Could not check: '+(e&&e.message||'the TV did not answer')}
+  o.textContent=t;b.disabled=false;remoteUi();if(ws&&ws.readyState===1)connText()};
+$('#creload').onclick=()=>location.reload();
+$('#forget').onclick=async()=>{if(await ask({title:'Forget this TV?',text:'This computer stops controlling the TV until you type a new code from the TV.',ok:'Forget',danger:true})){delete localStorage.token;token='';if(ws)ws.close();location.reload()}};
+const KEYS=[['Space','Play or pause'],['← →','Back or forward 10 seconds (on live TV: previous or next channel)'],['M','Mute or sound on'],['+ −','TV volume up or down'],
+  ['↑ ↓ ← →  Enter','In Remote: arrows and OK'],['Backspace  Esc','In Remote: Back'],['H','In Remote: Home'],['1 – 6','Go to a section'],['?','This list']];
+const keyTable=()=>el('table',{className:'keys'},...KEYS.map(([k,t])=>el('tr',{},el('td',{},...k.split('  ').map(x=>el('kbd',{textContent:x}))),el('td',{textContent:t}))));
+$('#keylist').append(keyTable(),el('p',{className:'dim small',style:'margin-top:10px',textContent:'They work when you are not typing in a box.'}));
+const keysHelp=()=>ask({title:'Keyboard shortcuts',body:keyTable(),ok:'Close',cancel:''});
+$('#kbhint').onclick=keysHelp;
+
+// ---- the keyboard: shortcuts when not typing ----
+addEventListener('keydown',e=>{if(!token||e.metaKey||e.ctrlKey||e.altKey||$('#dlg').open)return;
+  const a=document.activeElement,typing=a&&(/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)||a.isContentEditable);
+  if(e.key==='Escape'){if(!$('#menu').hidden){closeMenu();return}if(!$('#trk').hidden){tracksOpen(false);$('#trkb').focus();return}}
+  if(typing)return;
+  // A button chosen with the keyboard keeps Enter and Space for itself.
+  const kbBtn=a&&a!==document.body&&(a.tagName==='BUTTON'||a.getAttribute('role')==='button')&&a.matches(':focus-visible');
+  const live=isLive(Q.items.find(i=>i.id===(P.id||Q.cur)));
+  if(sec==='remote'){const k={ArrowUp:'UP',ArrowDown:'DOWN',ArrowLeft:'LEFT',ArrowRight:'RIGHT',Enter:'OK',Backspace:'BACK',Escape:'BACK',h:'HOME',H:'HOME'}[e.key];
+    if(k&&!(kbBtn&&e.key==='Enter')){e.preventDefault();key(k);const b=document.querySelector(`[data-key="${k}"]`);if(b){b.classList.add('down-now');setTimeout(()=>b.classList.remove('down-now'),150)}return}}
+  if(e.key===' '&&!kbBtn){e.preventDefault();if(P.state&&P.state!=='idle'||Q.cur)send({t:'player',a:'toggle',v:0});else key('PLAY_PAUSE');return}
+  if((e.key==='ArrowLeft'||e.key==='ArrowRight')&&P.state&&P.state!=='idle'){e.preventDefault();send(live?{t:'player',a:e.key==='ArrowLeft'?'prev':'next',v:0}:{t:'player',a:'skip',v:e.key==='ArrowLeft'?-10000:10000});return}
+  if(e.key==='m'||e.key==='M'){key('MUTE');return}
+  if(e.key==='+'||e.key==='='){key('VOL_UP');return}if(e.key==='-'||e.key==='_'){key('VOL_DOWN');return}
+  if(e.key==='?'){keysHelp();return}
+  if(/^[1-6]$/.test(e.key)){go(SECS[+e.key-1]);return}});
+
+fetch('/api/hello').then(r=>r.json()).then(j=>{$('#tvname').textContent=j.name;remoteUi()}).catch(()=>{});
+history.replaceState(hstate(),'');
+scrUi();castUi();tmdbUi();connect();if(token)go(sec,false);
 </script></body></html>

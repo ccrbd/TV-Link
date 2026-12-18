@@ -490,6 +490,21 @@ object Tv {
             (if (nowRoute == Route.ANY) client(Route.ANY).newCall(r).execute() else anyWay { it.newCall(r).execute() }).use(f)
         }.getOrNull()
     }
+    /** Asks the TV to look for a soft update now (web page, channel lists); it also looks once a day by itself. */
+    fun checkUpdates() {
+        notes.tryEmit(Note("Checking for updates…"))
+        scope.launch {
+            val o = lib("/api/content?check=1")
+            val r = o?.optString("result").orEmpty()
+            notes.tryEmit(Note(when {
+                o == null -> "Could not reach the TV"
+                r.startsWith("took") -> "The TV is updated (version ${o.optInt("version")})"
+                r.startsWith("up to date") -> "The TV is up to date"
+                r.contains("newer app") -> "This update needs a newer TV app first"
+                else -> "Could not check: ${o.optString("error").ifEmpty { r }.take(120)}"
+            }))
+        }
+    }
     /** The TV's library: the TV fetches server folders and channel lists itself, so this works away from home too. */
     suspend fun lib(path: String, change: JSONObject? = null): JSONObject? = withContext(Dispatchers.IO) {
         runCatching {

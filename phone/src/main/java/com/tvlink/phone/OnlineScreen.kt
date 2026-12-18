@@ -400,15 +400,18 @@ private fun LivePane() {
         if (r == null) Tv.messages.tryEmit("The TV did not answer") else { home = r; r.optString("error").takeIf { it.isNotEmpty() }?.let { Tv.messages.tryEmit(it) } ?: after() }
         tick++
     }
-    Column {
+    val land = landscape()
+    val all = chans
+    val groups = remember(all) { all.orEmpty().map { it.optString("group") }.filter { it.isNotEmpty() }.distinct().sorted() }
+    // The lists, groups and search: fixed above the channels upright; sideways they scroll away with them, for room.
+    val head: @Composable () -> Unit = {
+        Column {
         LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(tabs, { it.first }) { (id, name) ->
                 FilterChip(sel == id, { list = id; group = ""; q = ""; prefs.edit().putString("liveList", id).apply() }, { Text(name, maxLines = 1) })
             }
             item("add") { AssistChip({ adding = true }, { Text("Add") }, leadingIcon = { Icon(Icons.Rounded.Add, null, Modifier.size(18.dp)) }) }
         }
-        val all = chans
-        val groups = remember(all) { all.orEmpty().map { it.optString("group") }.filter { it.isNotEmpty() }.distinct().sorted() }
         if (groups.size > 1) LazyRow(Modifier.padding(top = 4.dp), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             item("all") { FilterChip(group.isEmpty(), { group = "" }, { Text("All") }) }
             items(groups, { it }) { g -> FilterChip(group == g, { group = g }, { Text(g, maxLines = 1) }) }
@@ -416,10 +419,15 @@ private fun LivePane() {
         if ((all?.size ?: 0) > 12) SearchField(q, "Search ${all!!.size} channels", Modifier.padding(16.dp, 4.dp)) { q = it }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (trying && !busy) Text("The TV is checking which channels work…", Modifier.padding(16.dp, 2.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    Column {
+        if (!land) head()
         val shown = remember(all, group, q) { all.orEmpty().filter { (group.isEmpty() || it.optString("group") == group) && matches(q, it.optString("name"), it.optString("group")) } }
         val st = rememberLazyListState()
         Box(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), st, contentPadding = PaddingValues(bottom = 16.dp)) {
+                if (land) item("head") { head() }
                 when {
                     link != Link.ON -> item("off") { Text("Not connected to the TV", Modifier.padding(32.dp)) }
                     failed.isNotEmpty() -> item("err") { Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) { Text(failed); Button({ tick++ }, Modifier.padding(top = 12.dp)) { Text("Try again") } } }
