@@ -67,7 +67,7 @@ object Playback {
 
     fun command(c: Context, a: String, v: Long): String {
         app = c.applicationContext
-        if (active) { main.post { if (a == "next" || (a == "prev" && time < 10_000)) step(if (a == "next") 1 else -1) else peer?.post(JSONObject().put("c", "act").put("a", a).put("v", v)) }; return "" }
+        if (active) { main.post { if (a == "next" || (a == "prev" && (time < 10_000 || live()))) step(if (a == "next") 1 else -1) else peer?.post(JSONObject().put("c", "act").put("a", a).put("v", v)) }; return "" }
         when (a) {
             "toggle", "play" -> {
                 val cur = Queue.current()
@@ -84,7 +84,23 @@ object Playback {
 
     private fun finished(key: String) = Positions.one(key)?.let { it.getLong(1) > 0 && it.getLong(0) >= it.getLong(1) } == true
 
+    private fun live() = Queue.current()?.key?.startsWith("live:") == true
+
+    /** Plays a live TV channel; [list] are the channels around it, for changing channel with the remote. */
+    fun channel(c: Context, list: List<Live.Ch>, i: Int) {
+        val ch = Live.start(list, i)
+        Lib.playedChannel(ch.name, ch.url, ch.logo, ch.group)
+        if (live()) Queue.swap(Live.item(ch)) else Queue.add(listOf(Live.item(ch)), "now")
+        load(c)
+    }
+
     private fun step(d: Int) {
+        if (live()) {
+            val ch = Live.step(d) ?: return run { peer?.post(JSONObject().put("c", "say").put("text", "No other channels in this list")) }
+            Lib.playedChannel(ch.name, ch.url, ch.logo, ch.group)
+            Queue.swap(Live.item(ch)); software = false; from = -1; freezes = 0; frozeAt = -1; begin()
+            return
+        }
         if (Queue.step(d)) { software = false; from = -1; freezes = 0; frozeAt = -1; begin() }
         else if (d < 0) peer?.post(JSONObject().put("c", "act").put("a", "seek").put("v", 0))
         else peer?.post(JSONObject().put("c", "say").put("text", "No more videos in the queue"))
@@ -110,7 +126,7 @@ object Playback {
             publish(JSONObject().put("state", "opening").put("id", i.id).put("title", i.title).put("time", 0).put("length", i.ms).put("msg", ""))
         } else {
             time = if (from >= 0) from else Positions.resume(i.key); length = i.ms
-            p.post(JSONObject().put("c", "load").put("id", i.id).put("title", i.title).put("ms", i.ms).put("phone", i.dev.isNotEmpty()).put("browser", i.path.startsWith("/b/")).put("from", i.from)
+            p.post(JSONObject().put("c", "load").put("id", i.id).put("title", i.title).put("ms", i.ms).put("phone", i.dev.isNotEmpty()).put("browser", i.path.startsWith("/b/")).put("from", i.from).put("live", i.key.startsWith("live:"))
                 .put("url", address(i) ?: "").put("pos", time).put("software", software).put("next", Queue.following()?.title ?: "")
                 .put("subs", i.subsJson()).put("pick", i.pick).put("delay", i.delay))
         }
@@ -172,7 +188,7 @@ object Playback {
 
     private fun save() {
         val i = Queue.current() ?: return
-        if (time > 0) { Positions.put(i.key, time, length); tell(i.key) }
+        if (time > 0 && !i.key.startsWith("live:")) { Positions.put(i.key, time, length); tell(i.key) }
     }
     private fun tell(key: String) { Positions.one(key)?.let { ControlServer.broadcast(JSONObject().put("t", "position").put("key", key).put("v", it)) } }
 

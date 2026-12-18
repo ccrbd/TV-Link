@@ -52,6 +52,7 @@ import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.AddLink
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.LiveTv
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.SettingsRemote
 import androidx.compose.material.icons.rounded.VideoLibrary
@@ -262,7 +263,7 @@ private fun Main(askVideos: () -> Unit) {
             topBar = {
                 TopAppBar(title = {
                     Column(if (link == Link.ON) Modifier else Modifier.clickable { Tv.retry() }) {
-                        Text(listOf("Remote", "Videos", "Photos", "Music", "Queue")[tab])
+                        Text(listOf("Remote", "Videos", "Library", "Photos", "Music", "Queue")[tab])
                         Text(if (link == Link.ON) "Connected to $name" else "Looking for $name… tap to try now", style = MaterialTheme.typography.bodySmall,
                             color = if (link == Link.ON) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -290,10 +291,11 @@ private fun Main(askVideos: () -> Unit) {
                     NavigationBar {
                         NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Rounded.SettingsRemote, null) }, label = { Text("Remote") })
                         NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Rounded.VideoLibrary, null) }, label = { Text("Videos") })
-                        NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Rounded.PhotoLibrary, null) }, label = { Text("Photos") })
-                        NavigationBarItem(tab == 3, { tab = 3 }, { Icon(Icons.Rounded.LibraryMusic, null) }, label = { Text("Music") })
+                        NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Rounded.LiveTv, null) }, label = { Text("Library") })
+                        NavigationBarItem(tab == 3, { tab = 3 }, { Icon(Icons.Rounded.PhotoLibrary, null) }, label = { Text("Photos") })
+                        NavigationBarItem(tab == 4, { tab = 4 }, { Icon(Icons.Rounded.LibraryMusic, null) }, label = { Text("Music") })
                         val left = (queue.items.size - queue.index - 1).coerceAtLeast(0)
-                        NavigationBarItem(tab == 4, { tab = 4 }, { BadgedBox({ if (left > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text("$left") } }) { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) } }, label = { Text("Queue") })
+                        NavigationBarItem(tab == 5, { tab = 5 }, { BadgedBox({ if (left > 0) Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) { Text("$left") } }) { Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null) } }, label = { Text("Queue") })
                     }
                 }
             },
@@ -301,7 +303,7 @@ private fun Main(askVideos: () -> Unit) {
         ) { pad ->
             Box(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize()) {
                 BackHandler(tab != 0 && !big) { tab = 0 }
-                when (tab) { 0 -> RemoteScreen(); 1 -> VideosScreen(askVideos); 2 -> PhotosScreen(); 3 -> MusicScreen(); else -> QueueScreen { tab = 1 } }
+                when (tab) { 0 -> RemoteScreen(); 1 -> VideosScreen(askVideos); 2 -> OnlineScreen(); 3 -> PhotosScreen(); 4 -> MusicScreen(); else -> QueueScreen { tab = 1 } }
             }
         }
         AnimatedVisibility(big && player.on, enter = slideInVertically { it }, exit = slideOutVertically { it }) {

@@ -91,6 +91,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
         if (Devices.find(s.headers["x-token"]) == null) return json(NanoHTTPD.Response.Status.UNAUTHORIZED, JSONObject().put("error", "not paired"))
         if (s.method == NanoHTTPD.Method.POST) return when (s.uri) {
             "/api/update" -> json(JSONObject().put("result", Updater.install(c, s.inputStream, length(s))))
+            "/api/lib" -> { val e = Lib.change(body(s)); json(Lib.home().put("error", e)) }
             else -> json(NanoHTTPD.Response.Status.NOT_FOUND, JSONObject().put("error", "not found"))
         }
         return when (s.uri) {
@@ -100,6 +101,9 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
                 else NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, "image/jpeg", jpg.inputStream(), jpg.size.toLong()).apply { addHeader("Cache-Control", "no-store") }
             }
             "/api/apps" -> json(JSONObject().put("apps", apps()))
+            "/api/lib" -> json(Lib.home())
+            "/api/ls" -> json(Lib.list(s.parameters["u"]?.firstOrNull() ?: "", s.parameters["r"] != null))
+            "/api/ch" -> json(Lib.channels(s.parameters["l"]?.firstOrNull() ?: "", s.parameters["r"] != null))
             "/api/log" -> json(JSONObject().put("log", JSONArray(Log.tail())))
             "/api/pkgs" -> json(JSONObject().put("pkgs", JSONArray(c.packageManager.getInstalledPackages(0).map { it.packageName }.sorted())))
             "/api/pkg" -> json(Diag.pkg(c, s.parameters["p"]?.firstOrNull() ?: ""))
@@ -237,6 +241,16 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
                 WebActivity.open(c, url)
             }
             "webclose" -> WebActivity.close(c)
+            "live" -> {
+                // The channels of one list (and group) around the chosen one, so up and down go through them.
+                val all = Lib.channels(o.optString("l"), false).optJSONArray("channels") ?: return "That list is not on the TV"
+                val g = o.optString("group")
+                val list = (0 until all.length()).map { all.getJSONObject(it) }.filter { g.isEmpty() || it.optString("group") == g }
+                    .map { Live.Ch(it.optString("name").ifEmpty { "Channel" }, it.getString("url"), it.optString("logo"), it.optString("group")) }
+                val i = list.indexOfFirst { it.url == o.optString("url") }
+                if (i < 0) return "That channel is no longer in the list"
+                Playback.channel(c, list, i)
+            }
             "screen" -> return ScreenView.ask(c)
             "subtext" -> {
                 // Subtitles sent as text, from a browser, which cannot offer files to download.

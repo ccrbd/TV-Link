@@ -56,7 +56,7 @@ class PlayerTest(val args: List<String> = emptyList(), val subs: Boolean = true,
     }
 }
 
-class Play(val id: String, val title: String, val phone: Boolean, val from: String, var url: String, var next: String, val browser: Boolean = false) {
+class Play(val id: String, val title: String, val phone: Boolean, val from: String, var url: String, var next: String, val browser: Boolean = false, val live: Boolean = false) {
     /** Added subtitle files (name, file on the TV), which one is shown, and how late in ms. See [Item]. */
     val subs = ArrayList<Pair<String, String>>()
     var pick = ""
@@ -173,7 +173,7 @@ class PlayerActivity : Activity() {
     private fun told(o: JSONObject) {
         when (o.getString("c")) {
             "load" -> {
-                item = Play(o.getString("id"), o.getString("title"), o.getBoolean("phone"), o.getString("from"), o.getString("url"), o.getString("next"), o.optBoolean("browser")).apply {
+                item = Play(o.getString("id"), o.getString("title"), o.getBoolean("phone"), o.getString("from"), o.getString("url"), o.getString("next"), o.optBoolean("browser"), o.optBoolean("live")).apply {
                     o.optJSONArray("subs")?.let { a -> for (n in 0 until a.length()) a.getJSONObject(n).let { subs.add(it.getString("name") to it.getString("file")) } }
                     pick = o.optString("pick"); delay = o.optLong("delay")
                 }
@@ -335,7 +335,7 @@ class PlayerActivity : Activity() {
             "freeze" -> if (BuildConfig.DEBUG) engine { Thread.sleep(600_000) }
             "crash" -> if (BuildConfig.DEBUG) Process.killProcess(Process.myPid())
             "next" -> { tell("step", JSONObject().put("d", 1)); return }
-            "prev" -> { if (time > 10_000) seekTo(0) else tell("step", JSONObject().put("d", -1)); return }
+            "prev" -> { if (time > 10_000 && item?.live != true) seekTo(0) else tell("step", JSONObject().put("d", -1)); return }
         }
         if (p == null) return
         when (a) {
@@ -550,7 +550,8 @@ class PlayerActivity : Activity() {
             KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> if (repeats == 0) act("prev", 0)
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> act("skip", -jump)
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> act("skip", jump)
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> show(state)
+            // Live TV: up and down change the channel.
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (item?.live == true) { if (repeats == 0) tell("step", JSONObject().put("d", if (k == KeyEvent.KEYCODE_DPAD_UP) 1 else -1)) } else show(state)
             else -> return super.onKeyDown(k, e)
         }
         return true

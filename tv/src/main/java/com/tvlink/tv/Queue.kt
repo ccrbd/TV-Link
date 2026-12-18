@@ -69,6 +69,13 @@ object Queue {
     @Synchronized fun edit(id: String, f: (Item) -> Unit): Boolean { val i = items.getOrNull(index(id)) ?: return false; f(i); changed(); return true }
     @Synchronized fun subFiles(): Set<String> = items.flatMap { i -> i.subs.map { it.file } }.toSet()
 
+    /** Puts [new] in place of the current one (the next live TV channel), or plays it now when nothing is current. */
+    @Synchronized fun swap(new: Item) {
+        val i = index(cur)
+        if (i < 0) { items.add(new) } else items[i] = new
+        cur = new.id; changed()
+    }
+
     @Synchronized fun jump(id: String): Boolean { if (index(id) < 0) return false; cur = id; changed(); return true }
 
     /** Moves to the next (+1) or previous (-1) video. False at either end; the current one then stays. */
@@ -108,7 +115,7 @@ object Queue {
 
 /** Where each video was stopped, so it can go on from there. */
 object Positions {
-    private const val MAX = 500
+    private const val MAX = 3000
     private class P(val pos: Long, val len: Long, val at: Long)
     private val map = LinkedHashMap<String, P>()
     private var file: File? = null
@@ -130,6 +137,7 @@ object Positions {
         while (map.size > MAX) map.remove(map.keys.first())
         val s = json().toString(); val f = file ?: return
         disk.execute { runCatching { f.replaceText(s) } }
+        Lib.played(key, pos, len)
     }
 
     /** 0 for a video that was barely started or nearly finished. */

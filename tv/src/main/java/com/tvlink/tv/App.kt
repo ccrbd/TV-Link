@@ -24,6 +24,7 @@ class App : Application() {
         Devices.init(this)
         Queue.init(File(filesDir, "queue.json"))
         Positions.init(File(filesDir, "positions.json"))
+        Lib.init(this)
         Subtitles.init(this)
         dropTailscale()
         Subtitles.work.execute { Subtitles.clean(Queue.subFiles()) }

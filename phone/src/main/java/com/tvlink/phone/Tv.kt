@@ -41,7 +41,9 @@ data class Player(
     val state: String = "idle", val id: String = "", val title: String = "", val time: Long = 0, val length: Long = 0, val msg: String = "", val rate: Int = 100,
     val audio: List<Track> = emptyList(), val audioNow: Int = -1, val subs: List<Track> = emptyList(), val subNow: Int = -1, val delay: Long = 0,
 ) { val on get() = state != "idle" }
-data class QItem(val id: String, val key: String, val title: String, val ms: Long, val dev: String, val from: String)
+data class QItem(val id: String, val key: String, val title: String, val ms: Long, val dev: String, val from: String) {
+    val live get() = key.startsWith("live:")
+}
 data class Queue(val items: List<QItem> = emptyList(), val cur: String = "") {
     val index get() = items.indexOfFirst { it.id == cur }
     val current get() = items.getOrNull(index)
@@ -487,6 +489,36 @@ object Tv {
             val r = Request.Builder().url("http://$host:$port$path").header("X-Token", prefs.getString("token", "")!!).build()
             (if (nowRoute == Route.ANY) client(Route.ANY).newCall(r).execute() else anyWay { it.newCall(r).execute() }).use(f)
         }.getOrNull()
+    }
+    /** The TV's library: the TV fetches server folders and channel lists itself, so this works away from home too. */
+    suspend fun lib(path: String, change: JSONObject? = null): JSONObject? = withContext(Dispatchers.IO) {
+        runCatching {
+            val (host, port) = now ?: address() ?: return@runCatching null
+            val b = Request.Builder().url("http://$host:$port$path").header("X-Token", prefs.getString("token", "")!!)
+            if (change != null) b.post(change.toString().toByteArray().toRequestBody(null))
+            val r = b.build()
+            fun go(c: OkHttpClient) = c.newBuilder().readTimeout(60, TimeUnit.SECONDS).build().newCall(r).execute()
+            (if (nowRoute == Route.ANY) go(client(Route.ANY)) else anyWay { go(it) }).use { JSONObject(it.body!!.string()) }
+        }.getOrNull()
+    }
+    /** A live TV channel, with the others of its list and group for changing channel from the TV's remote. */
+    fun live(list: String, group: String, url: String, name: String) {
+        val before = if (player.value.on) queue.value.cur else ""; val at = player.value.time
+        if (!send("live", "l" to list, "group" to group, "url" to url)) return
+        if (before.isNotEmpty() && queue.value.items.firstOrNull { it.id == before }?.live != true) notes.tryEmit(Note("Playing $name", "Undo", { jump(before, at) }))
+    }
+    /** Videos from a file server: the first plays now (or all go to the queue), with Undo like [playNow]. */
+    fun playFiles(l: List<JSONObject>, at: String) {
+        if (l.isEmpty()) return
+        val before = if (player.value.on) queue.value.cur else ""; val pos = player.value.time
+        val had = queue.value.items.map { it.id }.toSet()
+        addItems(l, at)
+        if (at != "now" || link.value != Link.ON) return
+        notes.tryEmit(Note("Playing ${l.first().optString("title")}", "Undo", {
+            val added = queue.value.items.filter { it.id !in had }.map { it.id }
+            if (before.isNotEmpty()) jump(before, pos) else play("stop")
+            if (added.isNotEmpty()) remove(added)
+        }))
     }
     suspend fun picture(): ByteArray? = get("/api/screen") { r -> if (r.code == 200) r.body?.bytes() else null }
     suspend fun apps(): List<Pair<String, String>>? = get("/api/apps") { r -> JSONObject(r.body!!.string()).getJSONArray("apps").objects().map { it.getString("pkg") to it.getString("name") } }
