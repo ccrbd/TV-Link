@@ -84,6 +84,15 @@ object OpenSubs {
         prefs.edit().putString("key", key.trim()).putString("user", user.trim()).putString("pass", pass).remove("token").remove("base").apply()
         ready.value = key.isNotBlank()
     }
+    /** The TV keeps the API key for all its phones: a phone without one takes it from there, the first one with it gives it. */
+    suspend fun share() {
+        val o = Tv.lib("/api/subkey") ?: return
+        if (!o.has("key")) return // an older TV app
+        val there = o.optString("key")
+        if (key().isEmpty() && there.isNotEmpty()) { prefs.edit().putString("key", there).apply(); ready.value = true }
+        else if (key().isNotEmpty() && there.isEmpty()) give()
+    }
+    suspend fun give() { Tv.lib("/api/subkey", JSONObject().put("key", key())) }
     fun setLangs(l: List<String>) { val v = l.ifEmpty { listOf("en") }; langs.value = v; prefs.edit().putString("langs", v.joinToString(",")).apply() }
 
     private fun req(url: String) = Request.Builder().url(url).header("Api-Key", key()).header("User-Agent", AGENT).header("Accept", "application/json")

@@ -270,8 +270,8 @@ private fun AccountPage(done: () -> Unit) {
         OutlinedTextField(user, { user = it }, Modifier.fillMaxWidth(), label = { Text("User name (optional)") }, singleLine = true)
         OutlinedTextField(pass, { pass = it }, Modifier.fillMaxWidth(), label = { Text(if (OpenSubs.user().isNotEmpty()) "Password (empty keeps the saved one)" else "Password (optional)") }, singleLine = true,
             visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
-        Text("These stay on this phone and are only sent to OpenSubtitles.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button({ OpenSubs.save(key, user, pass.ifEmpty { if (user == OpenSubs.user()) OpenSubs.pass() else "" }); done() }, enabled = key.length >= 10) { Text("Save") }
+        Text("The API key is also kept on your TV, so your other paired phones can search too. The user name and password stay on this phone.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button({ OpenSubs.save(key, user, pass.ifEmpty { if (user == OpenSubs.user()) OpenSubs.pass() else "" }); Tv.background { OpenSubs.give() }; done() }, enabled = key.length >= 10) { Text("Save") }
     }
 }
 

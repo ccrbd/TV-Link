@@ -262,7 +262,7 @@ private fun Main(askVideos: () -> Unit) {
         merge(Tv.messages.map { Tv.Note(it) }, Tv.notes).collectLatest { n ->
             var acted = false
             try {
-                acted = snack.showSnackbar(n.text, n.action, duration = if (n.action != null) SnackbarDuration.Long else SnackbarDuration.Short) == SnackbarResult.ActionPerformed
+                acted = snack.showSnackbar(n.text, n.action, withDismissAction = true, duration = if (n.action != null) SnackbarDuration.Long else SnackbarDuration.Short) == SnackbarResult.ActionPerformed
                 if (acted) n.act?.invoke()
             } finally { if (!acted) n.done?.invoke() } // also when a newer message replaces this one
         }
@@ -270,8 +270,8 @@ private fun Main(askVideos: () -> Unit) {
     LaunchedEffect(Unit) { LinkService.start(c) }
 
     val land = landscape()
-    val span = with(androidx.compose.ui.platform.LocalDensity.current) { 72.dp.toPx() }
-    val bars = remember(span) { Bars(span) }
+    val dp = with(androidx.compose.ui.platform.LocalDensity.current) { 1.dp.toPx() }
+    val bars = remember(dp) { Bars(span = 72 * dp, pull = 120 * dp, push = 24 * dp) }
     LaunchedEffect(tab, land) { bars.show() } // a new place starts with everything in sight
     val left = (queue.items.size - queue.index - 1).coerceAtLeast(0)
     // The six places: along the bottom upright, down the left side when the phone is on its side.
@@ -333,7 +333,7 @@ private fun Main(askVideos: () -> Unit) {
                     }
                 }
             } },
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = { SnackbarHost(snack) { Message(it) } },
         ) { pad ->
             Box(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize().nestedScroll(bars.scroll)) {
                 BackHandler(tab != 0 && !big) { tab = 0 }
@@ -483,6 +483,16 @@ private fun PairScreen() {
             TextButton({ chosen = null; code = ""; error = "" }, Modifier.padding(top = 8.dp)) { Text("Choose another TV") }
         }
         if (error.isNotEmpty()) Text(error, Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.error)
+    }
+}
+
+/** A message over the bottom of the page. A tap on it, its cross or a swipe to either side takes it away at once. */
+@Composable
+private fun Message(d: androidx.compose.material3.SnackbarData) = androidx.compose.runtime.key(d) {
+    val swipe = androidx.compose.material3.rememberSwipeToDismissBoxState()
+    LaunchedEffect(swipe.currentValue) { if (swipe.currentValue != androidx.compose.material3.SwipeToDismissBoxValue.Settled) d.dismiss() }
+    androidx.compose.material3.SwipeToDismissBox(swipe, backgroundContent = {}) {
+        androidx.compose.material3.Snackbar(d, Modifier.clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { d.dismiss() })
     }
 }
 

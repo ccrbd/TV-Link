@@ -16,32 +16,39 @@ import androidx.compose.ui.unit.Velocity
 import kotlin.math.roundToInt
 
 /**
- * The bars and fixed headers get out of the way while a list is read downwards, and come back
- * with the first pull the other way: they follow the finger, then settle fully in or fully out.
+ * The bars and fixed headers get out of the way while a list is read downwards, and come back with a
+ * clear pull the other way ([pull] far), or at the top of the list. A small move back, as happens in
+ * ordinary reading, changes nothing. They follow the finger, then settle fully in or fully out.
  * The now-playing bars are not among them.
  */
-class Bars(private val span: Float) {
+class Bars(private val span: Float, private val pull: Float, private val push: Float) {
     /** How far they have gone: 0 all shown, [span] all hidden. */
     private var off by mutableFloatStateOf(0f)
     /** 0 all shown, 1 all hidden. Read it while laying out, so moving them redraws without recomposing. */
     val hidden get() = off / span
     private var down = false
     private var moves = 0
+    /** How far the list has gone back up, and down, less what it went the other way since. */
+    private var back = 0f
+    private var ahead = 0f
+    /** How far below its start the list is; back at the start the bars always come, however short the way was. */
+    private var depth = 0f
 
-    fun show() { moves++; off = 0f }
+    fun show() { moves++; off = 0f; back = 0f; ahead = 0f; depth = 0f }
 
     val scroll = object : NestedScrollConnection {
-        // Pulling back towards the top brings them at once, even where the list cannot move further.
-        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-            if (available.y > 0 && off > 0f) { moves++; down = false; off = (off - available.y).coerceAtLeast(0f) }
-            return Offset.Zero
-        }
-        // Going down hides them only as far as the list really moves: a short list keeps them.
+        // Only what the list really moves counts, so a short list keeps its bars; at its top they always come.
         override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-            if (consumed.y < 0 && off < span) { moves++; down = true; off = (off - consumed.y).coerceAtMost(span) }
+            val y = consumed.y
+            depth = (depth - y).coerceAtLeast(0f)
+            if (y > 0) { back += y; ahead = (ahead - y).coerceAtLeast(0f) } else if (y < 0) { ahead -= y; back = (back + y).coerceAtLeast(0f) }
+            if (available.y > 0 && off > 0f) { moves++; down = false; off = (off - available.y).coerceAtLeast(0f) }
+            else if (y > 0 && off > 0f && (back > pull || depth == 0f)) { moves++; down = false; off = (off - y).coerceAtLeast(0f) }
+            else if (y < 0 && off < span && ahead > push) { moves++; down = true; off = (off - y).coerceAtMost(span) }
             return Offset.Zero
         }
-        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity { settle(); return Velocity.Zero }
+        // Each pull counts by itself: several small ones do not add up.
+        override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity { back = 0f; ahead = 0f; settle(); return Velocity.Zero }
     }
 
     /** Half way is no place to stop: finish the way the finger was going. */

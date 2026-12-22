@@ -67,6 +67,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -134,8 +135,8 @@ fun RemoteScreen() {
         keysBlock(if (live) 196.dp else 264.dp)
         VolumeBar(Modifier.padding(top = 16.dp, bottom = 16.dp).alpha(if (on) 1f else 0.4f))
     }
-    if (how) AlertDialog({ how = false }, { TextButton({ how = false }) { Text("OK") } }, title = { Text("Turn on the arrows and typing") },
-        text = { Text("Once, on the TV: open Settings, then Common, then Input Method, and choose TV Link keyboard 2.\n\nThe volume, the TV screen and touching it work without this.") })
+    if (how) AlertDialog({ how = false }, { TextButton({ how = false; if (Tv.chooseKeyboard()) live = true }) { Text("Open it on the TV") } }, dismissButton = { TextButton({ how = false }) { Text("Close") } }, title = { Text("Turn on the arrows and typing") },
+        text = { Text("On the TV: Settings, Common, Input Method, and choose TV Link keyboard 2.\n\nOr open that page from here, and tap the keyboard in the picture of the TV screen.\n\nThis also lets TV Link start together with the TV.") })
     if (sheet.isNotEmpty()) ModalBottomSheet({ sheet = "" }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
             when (sheet) {
@@ -166,7 +167,10 @@ private fun RowScope.Tool(icon: ImageVector, label: String, lit: Boolean, act: (
         color = if (lit) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, null)
-            Text(label, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            // Shrinks to fit: with large letters "TV screen" used to break after "TV", which then sat at the left.
+            val s = MaterialTheme.typography.labelMedium
+            androidx.compose.foundation.text.BasicText(label, Modifier.fillMaxWidth().padding(top = 4.dp, start = 2.dp, end = 2.dp), s.copy(color = androidx.compose.material3.LocalContentColor.current, textAlign = TextAlign.Center),
+                softWrap = false, maxLines = 1, autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(8.sp, s.fontSize, 0.5.sp))
         }
     }
 }

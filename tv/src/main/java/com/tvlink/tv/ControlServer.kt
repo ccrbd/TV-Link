@@ -100,9 +100,11 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
                 val e = if (b.optString("op") == "tmdb") Tmdb.setKey(b.optString("key")) else Lib.change(b)
                 json(Lib.home().put("tmdb", Tmdb.on).put("error", e))
             }
+            "/api/subkey" -> json(JSONObject().put("error", Subtitles.setKey(body(s).optString("key"))))
             else -> json(NanoHTTPD.Response.Status.NOT_FOUND, JSONObject().put("error", "not found"))
         }
         return when (s.uri) {
+            "/api/subkey" -> json(JSONObject().put("key", Subtitles.key()))
             "/api/screen" -> {
                 val jpg = ScreenView.jpeg(c)
                 if (jpg == null) json(NanoHTTPD.Response.Status.NO_CONTENT, JSONObject())
@@ -236,6 +238,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
             "player" -> return Playback.command(c, o.getString("a"), o.optLong("v"))
             "volume" -> { audio.setStreamVolume(AudioManager.STREAM_MUSIC, o.getInt("v").coerceIn(0, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)), AudioManager.FLAG_SHOW_UI); broadcast(state()) }
             "key" -> return key(o.getString("k"))
+            "keyboard" -> Chosen.open(c)
             "touch" -> return Touch.touch(c, o.optString("a"), o.optDouble("x"), o.optDouble("y"))
             "text" -> return KeyboardService.instance?.type(o.getString("s").take(2000)) ?: NO_KEYBOARD
             "launch" -> {

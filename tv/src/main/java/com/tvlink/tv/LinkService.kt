@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkRequest
@@ -16,6 +17,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.Settings
 
 /** Keeps the control server alive in the background. */
 class LinkService : Service() {
@@ -38,6 +40,9 @@ class LinkService : Service() {
         override fun onAvailable(n: Network) { Log.add("network up ${lanAddress()}"); handler.postDelayed({ advertise() }, 1500) }
         override fun onLost(n: Network) { Log.add("network lost") }
     }
+    private val chosen = object : ContentObserver(handler) {
+        override fun onChange(self: Boolean) { Log.add("selected keyboard is now ${Chosen.id(this@LinkService).ifEmpty { "none" }}") }
+    }
     private val tick = object : Runnable {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
@@ -45,6 +50,7 @@ class LinkService : Service() {
             lastTick = now
             if (server?.isAlive != true) startServer()
             if (advertised != lanAddress()) advertise()
+            StartJob.keep(this@LinkService)
             handler.postDelayed(this, 10_000)
         }
     }
@@ -56,6 +62,8 @@ class LinkService : Service() {
         startForeground(1, notification())
         running = true
         Log.add("service started, version ${BuildConfig.VERSION_NAME}")
+        Chosen.note(this)
+        contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, chosen)
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(NetworkRequest.Builder().build(), net)
         tick.run()
     }
@@ -103,6 +111,7 @@ class LinkService : Service() {
         running = false
         handler.removeCallbacksAndMessages(null)
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(net) }
+        contentResolver.unregisterContentObserver(chosen)
         runCatching { nsd?.let { getSystemService(NsdManager::class.java).unregisterService(it) } }
         server?.stop()
         ScreenView.stop()

@@ -2,16 +2,13 @@ package com.tvlink.tv
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.provider.Settings
 import android.view.Gravity
-import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -42,11 +39,11 @@ class MainActivity : Activity() {
 
         val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
         resume = button("") { val r = Playback.command(this, "play", 0); if (r.isNotEmpty()) toast(r) }; menu.addView(resume)
-        keyboard = button("") { openKeyboardSettings() }; menu.addView(keyboard)
+        keyboard = button("") { Chosen.open(this) }; menu.addView(keyboard)
         screen = button("") { if (!ScreenView.allowed) ScreenView.ask(this) else toast("Already allowed") }; menu.addView(screen)
         menu.addView(button("Forget all phones and computers") {
             AlertDialog.Builder(this).setTitle("Forget all phones and computers?").setMessage("Each one will need a new code.")
-                .setPositiveButton("Forget") { _, _ -> Devices.forgetAll(); ControlServer.dropAll(); update() }
+                .setPositiveButton("Forget") { _, _ -> Devices.forgetAll(); Subtitles.setKey(""); ControlServer.dropAll(); update() }
                 .setNegativeButton("Cancel", null).show().apply {
                     // Android keeps keyboards away from plain pop-ups, and with them the phone's remote.
                     window?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM)
@@ -89,16 +86,6 @@ class MainActivity : Activity() {
         resume.text = "▶  " + (next?.title ?: "")
         keyboard.text = if (KeyboardService.instance != null) "✓  Remote control is on" else "Turn on remote control (choose TV Link keyboard 2)"
         screen.text = if (ScreenView.allowed) "✓  Screen view is allowed" else "Allow seeing this screen on the phone"
-    }
-
-    /** The TV maker removed Android's own keyboard page but has one of its own. */
-    private fun openKeyboardSettings() {
-        val tries = listOf(
-            Intent().setClassName("com.cvte.settings", "com.cvte.settings.InputMethodLanguageActivity"),
-            Intent().setClassName("com.cvte.settings", "com.cvte.settings.Settings\$GeneralSettings"),
-            Intent(Settings.ACTION_INPUT_METHOD_SETTINGS),
-        )
-        if (tries.none { runCatching { startActivity(it) }.isSuccess }) getSystemService(InputMethodManager::class.java).showInputMethodPicker()
     }
 
     override fun onResume() { super.onResume(); refresh.run() }

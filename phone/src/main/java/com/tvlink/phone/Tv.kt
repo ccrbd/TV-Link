@@ -352,7 +352,7 @@ object Tv {
         when (m.optString("t")) {
             "state" -> {
                 if (link.value != Link.ON) {
-                    link.value = Link.ON; discover(false); openData()
+                    link.value = Link.ON; discover(false); openData(); scope.launch { OpenSubs.share() }
                     // A crash since the last connection goes to the TV's log, where it can be read.
                     val f = java.io.File(app.filesDir, "crash.txt")
                     if (f.exists()) { val t = runCatching { f.readText() }.getOrDefault(""); f.delete(); if (t.isNotEmpty()) ws?.send(JSONObject().put("t", "log").put("text", t.take(6000)).toString()) }
@@ -491,6 +491,9 @@ object Tv {
         }.getOrNull()
     }
     /** Asks the TV to look for a soft update now (web page, channel lists); it also looks once a day by itself. */
+    fun background(f: suspend () -> Unit) { scope.launch { f() } }
+    /** Opens the TV's page for choosing a keyboard. */
+    fun chooseKeyboard() = send("keyboard")
     fun checkUpdates() {
         notes.tryEmit(Note("Checking for updates…"))
         scope.launch {

@@ -23,7 +23,17 @@ object Subtitles {
     private lateinit var dir: File
     val work = Executors.newSingleThreadExecutor()
 
-    fun init(c: Context) { dir = File(c.filesDir, "subs").apply { mkdirs() } }
+    fun init(c: Context) { dir = File(c.filesDir, "subs").apply { mkdirs() }; keyFile = File(c.filesDir, "opensubs.key") }
+
+    /** The OpenSubtitles key, kept here so every paired phone can search. Only the key, never the login. Never logged. */
+    private lateinit var keyFile: File
+    @Synchronized fun key(): String = if (keyFile.exists()) keyFile.readText() else ""
+    @Synchronized fun setKey(k: String): String {
+        if (k.isEmpty()) { keyFile.delete(); return "" }
+        if (!Regex("[A-Za-z0-9_-]{10,100}").matches(k)) return "That is not an API key"
+        if (k != key()) keyFile.replaceText(k)
+        return ""
+    }
 
     /** The kind of subtitle file, from what we were told or from the address. */
     fun kind(given: String, url: String): String {
