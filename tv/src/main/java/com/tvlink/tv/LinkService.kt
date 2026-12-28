@@ -63,6 +63,7 @@ class LinkService : Service() {
         running = true
         Log.add("service started, version ${BuildConfig.VERSION_NAME}")
         Chosen.note(this)
+        StartSync.keep(this)
         contentResolver.registerContentObserver(Settings.Secure.getUriFor(Settings.Secure.DEFAULT_INPUT_METHOD), false, chosen)
         getSystemService(ConnectivityManager::class.java).registerNetworkCallback(NetworkRequest.Builder().build(), net)
         tick.run()

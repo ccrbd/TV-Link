@@ -1,4 +1,5 @@
 <resources>
+    <string name="app">TV Link</string>
     <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@android:color/black</item>
         <item name="android:colorAccent">#FF5EC8A8</item>
