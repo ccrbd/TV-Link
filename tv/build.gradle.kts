@@ -14,8 +14,8 @@ android {
         applicationId = "com.tvlink.tv"
         minSdk = 24
         targetSdk = 28 // the TV is Android 9 and the app is sideloaded
-        versionCode = 30
-        versionName = "1.10.0"
+        versionCode = 31
+        versionName = "1.11.0"
         // The newest soft update published when this app is built: its files are in this app too, so older downloads are not used.
         val published = rootProject.file("content/manifest.json").takeIf { it.exists() }?.readText()?.let { Regex("\"version\": (\\d+)").find(it)?.groupValues?.get(1) } ?: "0"
         buildConfigField("int", "CONTENT", published)

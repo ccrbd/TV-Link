@@ -82,6 +82,10 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
         if (s.uri.startsWith("/b/")) return relay(s)
         if (s.uri.startsWith("/r/")) return phoneRelay(s)
         if (s.uri.startsWith("/w/")) return if (loopback(s.remoteIpAddress)) Reach.serve(s) else json(NanoHTTPD.Response.Status.FORBIDDEN, JSONObject().put("error", "not allowed"))
+        if (s.uri.startsWith("/pic/")) { // a small poster; the key in its address comes from a list only paired ones get
+            val f = (if (Circle.picture(s.uri) != null) runCatching { Pics.file(c, s.uri) }.getOrNull() else null) ?: return json(NanoHTTPD.Response.Status.NOT_FOUND, JSONObject())
+            return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, "image/jpeg", f.inputStream(), f.length()).apply { addHeader("Cache-Control", "private, max-age=604800") }
+        }
         if (s.uri == "/api/hello") return json(JSONObject().put("app", "tvlink").put("id", Devices.tvId).put("name", Build.MODEL).put("version", BuildConfig.VERSION_NAME))
         if (s.uri == "/api/pair" && s.method == NanoHTTPD.Method.POST) {
             val b = body(s)

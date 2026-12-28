@@ -1041,8 +1041,8 @@ async function addServer(){const v=await ask({title:'Add a file server',text:'Su
   if(v){await change({op:'server+',name:v.name,url:v.url});renderLib()}}
 
 function crumbs(d){const u=d&&d.url||L.folder,srv=((L.home&&L.home.servers)||[]).filter(s=>u.startsWith(s.url)).sort((a,b)=>b.url.length-a.url.length)[0];
-  const c=[['Files','']];if(d&&d.site){c.push([srv&&srv.name||d.site,srv?srv.url:'https://'+d.site+'/']);if(d.parent&&d.parent.includes('/title/'))c.push([d.title.split(' · ')[0],d.parent]);if(!d.grid)c.push([d.parent&&d.parent.includes('/title/')?d.title.split(' · ').pop():d.title,u])}
-  else if(srv&&/^https:\/\/dflix\.live\//.test(u))c.push([srv.name,srv.url]); // its addresses say nothing until the page is there
+  const c=[['Files','']];if(d&&d.site){c.push([srv&&srv.name||d.site,srv?srv.url:d.url.split('/').slice(0,3).join('/')+'/']);if(d.parent&&d.parent.includes('/title/'))c.push([d.title.split(' · ')[0],d.parent]);if(!d.grid)c.push([d.parent&&d.parent.includes('/title/')?d.title.split(' · ').pop():d.title,u])}
+  else if(srv&&/^https?:\/\/(dflix\.live|hd\.circleftp\.net)\//.test(u))c.push([srv.name,srv.url]); // its addresses say nothing until the page is there
   else if(srv){c.push([srv.name,srv.url]);let acc=srv.url;u.slice(srv.url.length).split('/').filter(Boolean).forEach(s=>{acc+=s+'/';c.push([clean(dec(s)),acc])})}
   else c.push([d&&d.title||clean(dec(u.replace(/\/+$/,'').split('/').pop())),u]);
   const nav=el('nav',{className:'crumbs',ariaLabel:'Folders'});

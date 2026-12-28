@@ -169,7 +169,7 @@ object Playback {
             runCatching {
                 if (page == "?") {
                     val n = Dflix.fileName(i.url)
-                    if (n.isNotEmpty()) { Dflix.name(i.url, n); Queue.edit(i.id) { it.title = n }; main.post { if (Queue.current()?.id == i.id) peer?.post(JSONObject().put("c", "title").put("title", n)) } }
+                    if (n.isNotEmpty()) { Sites.name(i.url, n); Queue.edit(i.id) { it.title = n }; main.post { if (Queue.current()?.id == i.id) peer?.post(JSONObject().put("c", "title").put("title", n)) } }
                 } else Dflix.subs(page).forEachIndexed { k, (name, url, _) ->
                     runCatching { Subtitles.fetch(url, "vtt") }.onSuccess { addSub(i.id, Sub(name, it.path), k == 0 && i.pick.isEmpty()) }.onFailure { Log.add("subtitle $name of ${i.title.take(60)} not added: $it") }
                 }
@@ -331,6 +331,11 @@ enum class Probe { OK, GONE, REFUSED, WEBPAGE, UNREACHABLE;
                 } finally { h.disconnect() }
             }.getOrDefault(UNREACHABLE)
         }
+        /** Whether the server takes no connection at all. One that is only slow, or busy, is not off. */
+        fun off(url: String): Boolean = runCatching {
+            val u = URL(url); val port = if (u.port > 0) u.port else u.defaultPort
+            java.net.InetAddress.getAllByName(u.host).take(3).none { ip -> runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(ip, port), 4000) } }.isSuccess }
+        }.getOrDefault(false)
         fun of(code: Int, type: String?) = when {
             code == 404 || code == 410 -> GONE
             code >= 500 -> UNREACHABLE

@@ -297,25 +297,34 @@ class PlayerActivity : Activity() {
             else if (steady > 0 && n - steady > 15_000 && n - moved < 3000) recovery.fine()
             if (n - savedAt > 10_000) { savedAt = n; tell("save") }
         } else if (state == "opening" && player != null && n - moved > (if (ready) 30_000 else 240_000)) failed("did not start")
+        else if (state == "opening" && player != null && n - moved > 5_000 && asked != gen && item?.phone == false) { // no need to wait long for a server that is off
+            asked = gen; val g = gen; val url = item?.url.orEmpty()
+            net.execute { if (Probe.off(url)) main.post { if (g == gen && !isDestroyed && state == "opening") failed("its server does not answer", Probe.UNREACHABLE) } }
+        }
         refresh(); publish()
     }
 
-    private fun failed(why: String) {
+    private var asked = -1
+    private fun failed(why: String, known: Probe? = null) {
         val i = item ?: return
         log("playback ${i.title.take(60)}: $why")
         report(gen, true); dump(why)
         gen++; state = "waiting"; steady = 0
         player?.let { p -> engine { p.setEventListener(null); p.stop() } }
-        check()
+        if (known == null) check() else answered(known, item?.url.orEmpty())
     }
 
     private fun check() {
         val g = gen; val url = item?.url ?: return
         net.execute { val r = if (url.isEmpty()) Probe.UNREACHABLE else Probe.check(url); main.post {
             if (g != gen || isDestroyed) return@post
-            if (r == Probe.UNREACHABLE && item?.phone == false && !url.startsWith("http://127.0.0.1")) tell("lost", JSONObject().put("id", item?.id))
-            trouble(r)
+            answered(r, url)
         } }
+    }
+
+    private fun answered(r: Probe, url: String) {
+        if (r == Probe.UNREACHABLE && item?.phone == false && !url.startsWith("http://127.0.0.1")) tell("lost", JSONObject().put("id", item?.id))
+        trouble(r)
     }
 
     private fun trouble(p: Probe) {
@@ -323,7 +332,7 @@ class PlayerActivity : Activity() {
         state = "waiting"
         when (val s = recovery.next(p, time, now())) {
             is Recovery.Step.Again -> { msg = "Connecting again…"; later(s.ms) { open(time, s.software || software) } }
-            is Recovery.Step.Wait -> { msg = if (!i.phone) "Waiting for the link…" else if (i.browser) "Waiting for ${i.from}…\nKeep the TV Link page open on it" else "Waiting for ${i.from}…\nOpen TV Link on it and keep it on the same Wi-Fi"; later(s.ms) { check() } }
+            is Recovery.Step.Wait -> { msg = if (!i.phone) "The server of this video does not answer.\nTrying again…" else if (i.browser) "Waiting for ${i.from}…\nKeep the TV Link page open on it" else "Waiting for ${i.from}…\nOpen TV Link on it and keep it on the same Wi-Fi"; later(s.ms) { check() } }
             is Recovery.Step.Ended -> ended()
             is Recovery.Step.GiveUp -> {
                 log("gave up: ${s.why}")

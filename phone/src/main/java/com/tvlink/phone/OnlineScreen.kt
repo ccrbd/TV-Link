@@ -539,7 +539,8 @@ private object Logos {
     fun cached(u: String): ImageBitmap? = cache.get(u)
     suspend fun get(u: String, px: Int = 96): ImageBitmap? = withContext(Dispatchers.IO) {
         cache.get(u) ?: runCatching {
-            val b = http.newCall(Request.Builder().url(u).build()).execute().use { r -> if (!r.isSuccessful) null else r.body?.bytes()?.takeIf { it.size < 3_000_000 } } ?: return@runCatching null
+            // "/pic/…": a small picture the TV itself has.
+            val b = (if (u.startsWith("/pic/")) Tv.bytes(u) else http.newCall(Request.Builder().url(u).build()).execute().use { r -> if (!r.isSuccessful) null else r.body?.bytes()?.takeIf { it.size < 3_000_000 } }) ?: return@runCatching null
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeByteArray(b, 0, b.size, o)
             var s = 1; while (o.outWidth / (s * 2) >= px && o.outHeight / (s * 2) >= px) s *= 2
             BitmapFactory.decodeByteArray(b, 0, b.size, BitmapFactory.Options().apply { inSampleSize = s })?.asImageBitmap()?.also { cache.put(u, it) }
@@ -570,7 +571,7 @@ private object Meta {
 
 @Composable
 internal fun Pic(u: String, px: Int, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
-    val img by produceState(Logos.cached(u), u) { if (value == null && u.startsWith("http")) value = Logos.get(u, px) }
+    val img by produceState(Logos.cached(u), u) { if (value == null && u.isNotEmpty()) value = Logos.get(u, px) }
     img?.let { Image(it, null, modifier, contentScale = scale) }
 }
 

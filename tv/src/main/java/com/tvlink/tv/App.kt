@@ -30,7 +30,7 @@ class App : Application() {
         Devices.init(this)
         Queue.init(File(filesDir, "queue.json"))
         Positions.init(File(filesDir, "positions.json"))
-        Dflix.init(this)
+        Sites.init(this); Circle.init(this)
         Lib.init(this)
         Tmdb.init(this)
         Content.start(this)

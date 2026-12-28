@@ -217,7 +217,7 @@ class LibraryActivity : Activity() {
             .sortedByDescending { it.second.getLong(2) }.take(8).toList()
         if (going.isNotEmpty()) {
             out.add(Row("Continue watching"))
-            going.forEach { (u, p) -> out.add(Row(Lib.fileTitle(u), "${clock(p.getLong(1) - p.getLong(0))} left", u, "video", JSONObject().put("url", u), Dflix.known(u)?.let { JSONObject().put("poster", it.pic) })) }
+            going.forEach { (u, p) -> out.add(Row(Lib.fileTitle(u), "${clock(p.getLong(1) - p.getLong(0))} left", u, "video", JSONObject().put("url", u), Sites.known(u)?.let { JSONObject().put("poster", it.pic) })) }
         }
         val favs = h.optJSONArray("favs").all()
         favs.filter { it.optString("kind") != "channel" }.takeIf { it.isNotEmpty() }?.let { l ->
@@ -377,7 +377,7 @@ class LibraryActivity : Activity() {
             story.text = ep?.optString("overview")?.ifEmpty { null } ?: m?.optString("overview").orEmpty()
         }
         put(m)
-        if (r.kind == "dir" && r.meta == null && Tmdb.on && !Dflix.owns(r.url) && likely(r.name, r.url)) facts.execute {
+        if (r.kind == "dir" && r.meta == null && Tmdb.on && Sites.of(r.url) == null && likely(r.name, r.url)) facts.execute {
             if (shown.getOrNull(p.at) !== r) return@execute // moved on
             val t = Tmdb.meta(r.url); if (t.has("title")) main.post { if (!isDestroyed && page === p && shown.getOrNull(p.at) === r) put(t) }
         }

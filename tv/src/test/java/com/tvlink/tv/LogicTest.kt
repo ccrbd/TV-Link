@@ -74,6 +74,8 @@ class LogicTest {
         val r = Recovery(true); for (i in 1..20L) assertTrue(r.next(Probe.OK, i * 10_000, i) is Recovery.Step.Again)
     }
     @Test fun probeReadsTheAnswer() {
+        val slow = java.net.ServerSocket(0); val at = "http://127.0.0.1:${slow.localPort}/a.mkv"
+        assertFalse(Probe.off(at)); slow.close(); assertTrue(Probe.off(at)) // takes connections but says nothing: slow, not off
         assertEquals(Probe.GONE, Probe.of(404, null)); assertEquals(Probe.REFUSED, Probe.of(403, null)); assertEquals(Probe.UNREACHABLE, Probe.of(503, null))
         assertEquals(Probe.WEBPAGE, Probe.of(200, "text/html; charset=utf-8")); assertEquals(Probe.OK, Probe.of(206, "video/mp4")); assertEquals(Probe.OK, Probe.of(200, null))
     }
@@ -144,6 +146,23 @@ class LogicTest {
         assertEquals("https://dflix.live/tv?genre=War%20%26%20Politics&order=desc&sort=rating", u("https://dflix.live/tv?sort=rating&order=desc&genre=War%20%26%20Politics"))
         assertTrue(Dflix.owns("https://dflix.live/tv")); assertFalse(Dflix.owns("https://dflix.live/api/stream/5.mkv")); assertFalse(Dflix.owns("https://other.example/tv")); assertTrue(Dflix.isFile("https://dflix.live/api/stream/5.mkv"))
         assertEquals("Mission X (2011)", Dflix.tidy("Mission X (2011) [imdb-tt1] [WEBDL-1080p] [AAC 5.1] [x264] -Radarr.mkv"))
+    }
+    @Test fun circlePagesHaveOneAddress() {
+        fun a(p: String) = Circle.address("http://hd.circleftp.net/$p")
+        assertEquals("movies.html", a("")); assertEquals("movies.html", a("all-movies.html/")); assertEquals("home/movies/2.html", a("home/movies/2.html")); assertEquals("genre/sci-fi/24.html", a("genre/sci-fi/24.html"))
+        assertEquals("watch/batman-1989.html", a("watch/batman-1989.html?key=abc")); assertEquals("search?q=love+story&per_page=24", a("search?q=love%20story&per_page=24")); assertEquals("search?q=", a("search?q="))
+        assertThrows(IllegalArgumentException::class.java) { a("user/login") }
+        assertTrue(Circle.owns("http://hd.circleftp.net/")); assertFalse(Circle.owns("http://hd.circleftp.net/uploads/video_thumb/1.jpg")); assertFalse(Circle.owns("http://files.example/FILE/a.mkv"))
+    }
+    @Test fun circleCardsAndFilesAreRead() {
+        val card = { t: String, u: String, id: Int -> "<div class=\"movie-img\"> <img src=\"http://hd.circleftp.net/uploads/default_image/blank.jpg\" data-src=\"http://hd.circleftp.net/uploads/video_thumb/$id.jpg\" alt=\"$t\"> <a href=\"http://hd.circleftp.net/watch/$u.html\" class=\"ico-play\"></a></div>" }
+        val l = Circle.cards(card("Batman &amp; Robin (1997)", "batman-robin-1997", 7555) + card("No Year", "no-year", 3) + card("No Year", "no-year", 3))
+        assertEquals(2, l.size); assertEquals("Batman & Robin (1997)", l[0].getString("name")); assertEquals("http://hd.circleftp.net/watch/batman-robin-1997.html", l[0].getString("url"))
+        assertEquals("Batman & Robin", l[0].getJSONObject("meta").getString("title")); assertEquals("1997", l[0].getJSONObject("meta").getString("year")); assertEquals("", l[1].getJSONObject("meta").getString("year"))
+        val html = "{ src: 'http://f.example/A%20%26%20B%20%5BHin%2BEng%5D.mkv', type: 'x' } <div id=\"download\"><a href=\"http://f.example/A & B [Hin+Eng].mkv\">x</a><a href=\"http://f.example/A &amp; B 2.mp4\">y</a><a href=\"http://f.example/notes.txt\">z</a></div>"
+        assertEquals(listOf("http://f.example/A%20%26%20B%20%5BHin%2BEng%5D.mkv", "http://f.example/A%20%26%20B%202.mp4"), Circle.files(html))
+        assertEquals("1080p · Dual Audio · Hin+Eng", Circle.note("X (2026) 1080p WEB-DL [Dual Audio] [Hin+Eng] H265.mkv")); assertEquals("a b’s é", Circle.text("<p>a\n <b>b&rsquo;s</b> &#233;</p>"))
+        assertNull(Circle.picture("/pic/wrong/12.jpg"))
     }
     // ---- names ----
     @Test fun episodesAreNamedAndSorted() {

@@ -519,6 +519,13 @@ object Tv {
             (if (nowRoute == Route.ANY) go(client(Route.ANY)) else anyWay { go(it) }).use { JSONObject(it.body!!.string()) }
         }.getOrNull()
     }
+    /** A small file from the TV, such as a poster. */
+    fun bytes(path: String): ByteArray? = runCatching {
+        val (host, port) = now ?: address() ?: return null
+        val r = Request.Builder().url("http://$host:$port$path").build()
+        fun go(c: OkHttpClient) = c.newBuilder().readTimeout(30, TimeUnit.SECONDS).build().newCall(r).execute()
+        (if (nowRoute == Route.ANY) go(client(Route.ANY)) else anyWay { go(it) }).use { if (it.isSuccessful) it.body!!.bytes() else null }
+    }.getOrNull()
     /** A live TV channel, with the others of its list and group for changing channel from the TV's remote. */
     fun live(list: String, group: String, url: String, name: String) {
         val before = if (player.value.on) queue.value.cur else ""; val at = player.value.time

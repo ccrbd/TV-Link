@@ -1,79 +1,41 @@
 package com.tvlink.tv
 
-import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
-import java.io.File
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.Calendar
-import java.util.concurrent.Executors
 
 /**
  * dflix.live, a film site some internet providers in Bangladesh run for their customers. It has no folder lists, so its
  * pages are read here: each page carries its films, episodes and subtitles as plain data. A page is only asked for when
  * someone opens it. The lists come out in the same form as a file server's folders (see [Lib.list]).
  */
-object Dflix {
+object Dflix : Site {
     const val ROOT = "https://dflix.live/"
+    override val name = "dflix"
+    override val root = ROOT
     private const val HOST = "dflix.live"
-    private const val KEEP_MS = 10 * 60_000L
     private const val PIC = "https://image.tmdb.org/t/p/" // the site keeps TMDB's own picture names
     private const val MAX_PAGE = 8_000_000
 
-    /** A file whose title page was opened: how it is called, and where its subtitles are told. */
-    class Known(val title: String, val page: String, val pic: String, val lists: List<String>) {
-        fun json() = JSONObject().put("title", title).put("page", page).put("pic", pic).put("lists", JSONArray(lists))
-    }
-    private val known = LinkedHashMap<String, Known>() // every file of the pages opened lately
-    private val kept = LinkedHashMap<String, Known>() // the ones that were played: these stay
-    private val pages = object : LinkedHashMap<String, Pair<Long, JSONObject>>(16, 0.75f, true) {
-        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Pair<Long, JSONObject>>?) = size > 24
-    }
-    private var file: File? = null
-    private val disk = Executors.newSingleThreadExecutor()
-
-    @Synchronized fun init(c: Context) {
-        file = File(c.filesDir, "dflix.json")
-        runCatching {
-            val o = JSONObject(file!!.takeIf { it.exists() }?.readText() ?: return)
-            o.keys().forEach { k -> o.getJSONObject(k).let { kept[k] = Known(it.getString("title"), it.getString("page"), it.optString("pic"), strings(it.optJSONArray("lists"))) } }
-        }.onFailure { Log.add("dflix names could not be read: $it") }
-    }
-
     /** A page of the site that can be shown as a list (not one of its video files). */
-    fun owns(url: String) = Reach.host(url) == HOST && !isFile(url)
+    override fun owns(url: String) = Reach.host(url) == HOST && !isFile(url)
     fun isFile(url: String) = Reach.host(url) == HOST && Regex("https?://[^/]+/api/(stream|download)/\\d+.*").matches(url)
-
-    @Synchronized fun known(url: String): Known? = kept[url] ?: known[url]
-    /** A video of the site was played: its name and subtitles are remembered, also after the TV was off. */
-    @Synchronized fun keep(url: String) {
-        val k = known[url] ?: return
-        kept.remove(url); kept[url] = k
-        while (kept.size > 1500) kept.remove(kept.keys.first())
-        val s = JSONObject().apply { kept.forEach { (u, v) -> put(u, v.json()) } }.toString(); val f = file ?: return
-        disk.execute { runCatching { f.replaceText(s) } }
-    }
-    /** The name found for a pasted link. */
-    @Synchronized fun name(url: String, title: String) { if (known(url) == null) { known[url] = Known(title, "", "", emptyList()); keep(url) } }
-    /** Names and pictures of the videos played, for "Continue watching". */
-    @Synchronized fun names() = JSONObject().apply { kept.forEach { (u, v) -> put(u, JSONObject().put("title", v.title).put("pic", v.pic)) } }
 
     // ---- pages ----
 
     /** One page: a list of films to choose from, or one film or series with its files. */
-    fun page(url: String, fresh: Boolean): JSONObject {
+    override fun page(url: String, fresh: Boolean): JSONObject {
         val at = Address.of(url)
-        val u = at.url()
-        if (!fresh) synchronized(this) { pages[u]?.takeIf { System.currentTimeMillis() - it.first < KEEP_MS }?.second }?.let { return it }
-        val p = when {
-            at.path.startsWith("title/") -> title(at)
-            at.path == "search" -> search(at)
-            else -> listing(at)
+        return Sites.recent(at.url(), fresh) {
+            when {
+                at.path.startsWith("title/") -> title(at)
+                at.path == "search" -> search(at)
+                else -> listing(at)
+            }
         }
-        synchronized(this) { pages[u] = System.currentTimeMillis() to p }
-        return p
     }
 
     /** A page's address in one fixed form, so the same page is always the same to us. */
@@ -112,8 +74,7 @@ object Dflix {
 
     /** What can be chosen above a list; each choice is the address of its page. */
     private fun filters(at: Address): JSONArray {
-        fun one(name: String, pick: String, l: List<Pair<String, String>>) = JSONObject().put("name", name).put("pick", pick)
-            .put("options", JSONArray(l.map { JSONObject().put("name", it.first).put("url", it.second) }))
+        val one = Sites::filter
         val first = mapOf("page" to "")
         val year = Calendar.getInstance().get(Calendar.YEAR)
         val genres = if (at.path == "movies") FILM else SERIES
@@ -188,10 +149,7 @@ object Dflix {
             if (key.isNotEmpty()) eps.put(key, JSONObject().put("name", ep).put("overview", f.text("episodeOverview").let { if (it.startsWith("$")) "" else it.take(600) }).put("still", still))
             val title = if (key.isEmpty()) name else "$name · $key" + if (ep.isEmpty()) "" else " · $ep"
             val pageUrl = ROOT + "watch/$id?e=" + f.getLong("id")
-            synchronized(this) {
-                known.remove(u); known[u] = Known(title, pageUrl, still.ifEmpty { about.optString("backdrop").ifEmpty { about.optString("poster") } }, listOf(whole) + if (split) listOf(whole + "?s=$s") else emptyList())
-                while (known.size > 5000) known.remove(known.keys.first())
-            }
+            Sites.learn(u, Sites.Known(title, pageUrl, still.ifEmpty { about.optString("backdrop").ifEmpty { about.optString("poster") } }, listOf(whole) + if (split) listOf(whole + "?s=$s") else emptyList()))
             all.add(u); each.getOrPut(s) { ArrayList() }.add(u)
             if (split && season != null && s != season) continue
             items.add(JSONObject().put("name", n).put("url", u).put("dir", false).put("ext", ext).put("date", f.text("addedAt").take(10)).put("size", f.optLong("size"))
@@ -271,5 +229,4 @@ object Dflix {
 
     private fun JSONObject.text(k: String) = if (isNull(k)) "" else optString(k).let { if (it == "\$undefined") "" else it }
     private fun JSONArray.objects() = (0 until length()).mapNotNull { optJSONObject(it) }
-    private fun strings(a: JSONArray?) = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
 }

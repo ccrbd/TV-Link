@@ -107,6 +107,19 @@ object Reach {
         return if (soon == null && router.isDone && runCatching { router.get() }.getOrNull() == true) null else ip
     }
 
+    private val tried = HashMap<String, Pair<Long, Boolean>>()
+    /** Whether the server of [url] takes a connection now. Takes up to two seconds; the answer holds for a minute. */
+    fun up(url: String): Boolean {
+        val u = runCatching { URL(url) }.getOrNull() ?: return false
+        val port = if (u.port > 0) u.port else u.defaultPort; val k = "${u.host}:$port"
+        synchronized(tried) { tried[k]?.takeIf { now() - it.first < 60_000 }?.let { return it.second } }
+        val ips = runCatching { if (hidden(url)) listOf(java.net.InetAddress.getByName(fresh(host(url)!!)!!)) else java.net.InetAddress.getAllByName(u.host).toList() }.getOrDefault(emptyList())
+        val r = ips.take(4).map { ip -> asking.submit(java.util.concurrent.Callable { runCatching { java.net.Socket().use { it.connect(java.net.InetSocketAddress(ip, port), 2000) }; true }.getOrDefault(false) }) }
+            .any { runCatching { it.get(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(false) }
+        synchronized(tried) { if (tried.size > 50) tried.clear(); tried[k] = now() to r }
+        return r
+    }
+
     private fun ask(h: String): String? {
         for (server in listOf("https://1.1.1.1/dns-query", "https://8.8.8.8/resolve")) runCatching {
             val c = URL("$server?name=$h&type=A").openConnection() as HttpURLConnection
