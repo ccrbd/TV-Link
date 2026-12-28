@@ -111,7 +111,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
         return when (s.uri) {
             "/api/subkey" -> json(JSONObject().put("key", Subtitles.key()))
             "/api/screen" -> {
-                val jpg = ScreenView.jpeg(c)
+                val jpg = ScreenView.jpeg(c, s.parameters["w"]?.firstOrNull() == "1280")
                 if (jpg == null) json(NanoHTTPD.Response.Status.NO_CONTENT, JSONObject())
                 else NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, "image/jpeg", jpg.inputStream(), jpg.size.toLong()).apply { addHeader("Cache-Control", "no-store") }
             }

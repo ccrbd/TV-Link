@@ -249,6 +249,7 @@ private fun Main(askVideos: () -> Unit) {
     val c = LocalContext.current
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var big by rememberSaveable { mutableStateOf(false) }
+    var full by rememberSaveable { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
     var forget by remember { mutableStateOf(false) }
     var away by remember { mutableStateOf(false) }
@@ -256,7 +257,7 @@ private fun Main(askVideos: () -> Unit) {
     val link by Tv.link.collectAsState(); val name by Tv.name.collectAsState(); val info by Tv.info.collectAsState(); val show by Tv.show.collectAsState()
     val offer by MainActivity.offer.collectAsState(); val cast by CastService.state.collectAsState()
     // The Remote and the player show the volume themselves, so the phone's volume keys need no message there.
-    SideEffect { MainActivity.volumeShown = tab == 0 || (big && player.on) }
+    SideEffect { MainActivity.volumeShown = tab == 0 && !full || (big && player.on) }
     val snack = remember { SnackbarHostState() }
     LaunchedEffect(Unit) {
         merge(Tv.messages.map { Tv.Note(it) }, Tv.notes).collectLatest { n ->
@@ -271,7 +272,8 @@ private fun Main(askVideos: () -> Unit) {
 
     val land = landscape()
     val dp = with(androidx.compose.ui.platform.LocalDensity.current) { 1.dp.toPx() }
-    val bars = remember(dp) { Bars(span = 72 * dp, pull = 120 * dp, push = 24 * dp) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val bars = remember(dp) { Bars(scope, pull = 100 * dp, push = 24 * dp) }
     LaunchedEffect(tab, land) { bars.show() } // a new place starts with everything in sight
     val left = (queue.items.size - queue.index - 1).coerceAtLeast(0)
     // The six places: along the bottom upright, down the left side when the phone is on its side.
@@ -293,7 +295,7 @@ private fun Main(askVideos: () -> Unit) {
                 val statusColor = if (link == Link.ON) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
                 // The status bar keeps its strip; only the bar under it slides away.
                 Column(Modifier.background(MaterialTheme.colorScheme.surface).windowInsetsPadding(androidx.compose.material3.TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Top))) {
-                TopAppBar(modifier = Modifier.hideUp(), windowInsets = androidx.compose.material3.TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal), expandedHeight = if (land) 48.dp else androidx.compose.material3.TopAppBarDefaults.TopAppBarExpandedHeight, title = {
+                TopAppBar(modifier = Modifier.hideUp(0), windowInsets = androidx.compose.material3.TopAppBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal), expandedHeight = if (land) 48.dp else androidx.compose.material3.TopAppBarDefaults.TopAppBarExpandedHeight, title = {
                     if (land) Row(if (link == Link.ON) Modifier else Modifier.clickable { Tv.retry() }, verticalAlignment = Alignment.CenterVertically) {
                         Text(places[tab].first, style = MaterialTheme.typography.titleMedium)
                         Text("  ·  $status", style = MaterialTheme.typography.bodySmall, color = statusColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -338,7 +340,7 @@ private fun Main(askVideos: () -> Unit) {
             Box(Modifier.padding(pad).consumeWindowInsets(pad).imePadding().fillMaxSize().nestedScroll(bars.scroll)) {
                 BackHandler(tab != 0 && !big) { tab = 0 }
                 androidx.compose.runtime.CompositionLocalProvider(LocalBars provides bars) {
-                    when (tab) { 0 -> RemoteScreen(); 1 -> VideosScreen(askVideos); 2 -> OnlineScreen(); 3 -> PhotosScreen(); 4 -> MusicScreen(); else -> QueueScreen { tab = 1 } }
+                    when (tab) { 0 -> RemoteScreen(full) { full = true }; 1 -> VideosScreen(askVideos); 2 -> OnlineScreen(); 3 -> PhotosScreen(); 4 -> MusicScreen(); else -> QueueScreen { tab = 1 } }
                 }
             }
         }
@@ -349,6 +351,10 @@ private fun Main(askVideos: () -> Unit) {
             BackHandler { big = false }
             PlayerScreen(player) { big = false }
         }
+    }
+    if (full) {
+        TvFull { full = false }
+        Box(Modifier.fillMaxSize()) { SnackbarHost(snack, Modifier.align(Alignment.BottomCenter)) { Message(it) } }
     }
     LaunchedEffect(player.on) { if (!player.on) { delay(400); if (!Tv.player.value.on) big = false } }
     if (paste) PasteDialog { paste = false }

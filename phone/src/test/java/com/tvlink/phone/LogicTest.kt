@@ -43,4 +43,10 @@ class LogicTest {
         assertEquals("5f9fe02060a3cd40", movieHash(size.toLong(), data.copyOfRange(0, 65_536), data.copyOfRange(size - 65_536, size)))
         assertNull(movieHash(100_000, ByteArray(65_536), ByteArray(65_536)))
     }
+
+    @Test fun aStickKnowsItsWay() {
+        assertEquals("", stickWay(5f, 5f, 100f)); assertEquals("RIGHT", stickWay(80f, 20f, 100f)); assertEquals("UP", stickWay(-20f, -80f, 100f))
+        assertEquals("LEFT", stickWay(-60f, 62f, 100f, "LEFT")); assertEquals("DOWN", stickWay(-40f, 80f, 100f, "LEFT")) // slightly slanted holds, a clear turn turns
+        assertEquals("RIGHT", stickWay(32f, 0f, 100f, "RIGHT")); assertEquals("", stickWay(32f, 0f, 100f)); assertEquals("", stickWay(20f, 0f, 100f, "RIGHT"))
+    }
 }

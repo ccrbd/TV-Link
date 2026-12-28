@@ -14,6 +14,7 @@ import androidx.compose.material.icons.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.Tv
@@ -23,6 +24,7 @@ import androidx.compose.ui.geometry.Offset
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
@@ -77,7 +79,7 @@ import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun RemoteScreen() {
+fun RemoteScreen(full: Boolean, toFull: () -> Unit) {
     val link by Tv.link.collectAsState(); val info by Tv.info.collectAsState(); val player by Tv.player.collectAsState(); val name by Tv.name.collectAsState()
     val cast by CastService.state.collectAsState()
     var live by rememberSaveable { mutableStateOf(false) }
@@ -125,14 +127,17 @@ fun RemoteScreen() {
             }
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
                 top(); tools()
-                if (live) LiveView(info.screen, on, info.touch)
+                if (live) { LiveView(info.screen, on, info.touch, full); if (on && info.screen) FullButton(Modifier, toFull) }
                 VolumeBar(Modifier.padding(top = 8.dp, bottom = 16.dp).alpha(if (on) 1f else 0.4f))
             }
         }
     } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         top(); tools()
-        if (live) LiveView(info.screen, on, info.touch)
-        keysBlock(if (live) 196.dp else 264.dp)
+        if (live) LiveView(info.screen, on, info.touch, full)
+        Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
+            keysBlock(if (live) 196.dp else 264.dp)
+            if (live && on && info.screen) FullButton(Modifier.align(Alignment.TopEnd), toFull)
+        }
         VolumeBar(Modifier.padding(top = 16.dp, bottom = 16.dp).alpha(if (on) 1f else 0.4f))
     }
     if (how) AlertDialog({ how = false }, { TextButton({ how = false; if (Tv.chooseKeyboard()) live = true }) { Text("Open it on the TV") } }, dismissButton = { TextButton({ how = false }) { Text("Close") } }, title = { Text("Turn on the arrows and typing") },
@@ -176,7 +181,7 @@ private fun RowScope.Tool(icon: ImageVector, label: String, lit: Boolean, act: (
 }
 
 @Composable
-private fun TypeSheet() {
+internal fun TypeSheet() {
     var text by rememberSaveable { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(300); runCatching { focus.requestFocus() } }
@@ -239,48 +244,12 @@ private fun AppsSheet(on: Boolean, done: () -> Unit) {
 }
 
 @Composable
-private fun LiveView(allowed: Boolean, on: Boolean, touch: Boolean) {
-    var img by remember { mutableStateOf<ImageBitmap?>(null) }
-    val owner = LocalLifecycleOwner.current
-    LaunchedEffect(allowed, on) {
-        if (!allowed || !on) { img = null; return@LaunchedEffect }
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                val t = System.currentTimeMillis()
-                val b = Tv.picture()
-                if (b != null) BitmapFactory.decodeByteArray(b, 0, b.size)?.let { img = it.asImageBitmap() }
-                delay((350 - (System.currentTimeMillis() - t)).coerceAtLeast(if (b == null) 500 else 50))
-            }
-        }
-    }
+private fun LiveView(allowed: Boolean, on: Boolean, touch: Boolean, full: Boolean) {
+    TvPicture.Watch(allowed && on && !full, wide = false) // the full view, when open, fetches its own
     Box(Modifier.padding(bottom = 12.dp).fillMaxWidth().aspectRatio(16 / 9f).clip(RoundedCornerShape(12.dp)).background(Color.Black), Alignment.Center) {
-        val i = img
+        val i = TvPicture.img.takeIf { allowed && on }
         var finger by remember { mutableStateOf<Offset?>(null) }
-        val buzz = LocalHapticFeedback.current
-        if (i != null) Image(i, "The TV screen now", Modifier.fillMaxSize().then(if (!touch) Modifier else Modifier.pointerInput(Unit) {
-            // The picture is the whole TV screen, so a spot on it is the same spot on the TV.
-            fun at(p: Offset) = (p.x / size.width).coerceIn(0f, 1f) to (p.y / size.height).coerceIn(0f, 1f)
-            awaitEachGesture {
-                val down = awaitFirstDown(); down.consume()
-                Buzz.tap()
-                finger = down.position
-                at(down.position).let { (x, y) -> Tv.touch("down", x, y) }
-                var sent = down.position; var sentAt = System.currentTimeMillis()
-                var last = down.position
-                while (true) {
-                    val e = awaitPointerEvent()
-                    val c = e.changes.firstOrNull { it.id == down.id } ?: break
-                    c.consume(); last = c.position; finger = last
-                    if (!c.pressed) break
-                    // Moves at most 25 times a second, and only when the finger really moved.
-                    if ((last - sent).getDistance() > 3f && System.currentTimeMillis() - sentAt > 40) {
-                        at(last).let { (x, y) -> Tv.touch("move", x, y) }; sent = last; sentAt = System.currentTimeMillis()
-                    }
-                }
-                at(last).let { (x, y) -> Tv.touch("up", x, y) }
-                finger = null
-            }
-        }))
+        if (i != null) Image(i, "The TV screen now", Modifier.fillMaxSize().then(if (!touch) Modifier else Modifier.tvTouch { finger = it }))
         else if (!on) Text("Not connected", color = Color.White)
         else if (allowed) CircularProgressIndicator()
         else Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -291,8 +260,15 @@ private fun LiveView(allowed: Boolean, on: Boolean, touch: Boolean) {
         LaunchedEffect(i != null) { if (i != null) { delay(4000); hint = false } }
         if (i != null && touch && hint) Text("Tap, hold or drag here to touch the TV. Reaches menus the arrows cannot.",
             Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.65f)).padding(8.dp), color = Color.White, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
-        finger?.let { f -> Box(Modifier.fillMaxSize().drawBehind { drawCircle(Color.White.copy(alpha = 0.55f), 14.dp.toPx(), f); drawCircle(Color.Black.copy(alpha = 0.6f), 14.dp.toPx(), f, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }) }
+        finger?.let { FingerMark(it) }
     }
+}
+
+/** Beside or under the picture, not on it: a button there would hide a corner of the TV from the finger. */
+@Composable
+private fun FullButton(modifier: Modifier, act: () -> Unit) = Column(modifier.clip(RoundedCornerShape(16.dp)).clickable { Buzz.tap(); act() }.padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer), Alignment.Center) { Icon(Icons.Rounded.Fullscreen, null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+    Text("Full screen", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelSmall)
 }
 
 /** Reacts when touched, not when let go, and repeats while held like a real remote. */

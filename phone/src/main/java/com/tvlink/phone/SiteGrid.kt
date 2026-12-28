@@ -67,6 +67,7 @@ fun SiteGrid(s: SiteList, open: (String) -> Unit, instead: (String) -> Unit, sta
         if (r == null || r.has("error")) { Tv.messages.tryEmit(r?.optString("error") ?: "The TV did not answer"); s.found = emptyList() } else s.found = r.optJSONArray("items").objs()
     }
     val shown = s.found ?: s.rows
+    Follow(s.place)
     LazyVerticalGrid(GridCells.Adaptive(104.dp), Modifier.fillMaxSize(), s.place, contentPadding = PaddingValues(16.dp, 0.dp, 16.dp, 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item("head", { GridItemSpan(maxLineSpan) }) {

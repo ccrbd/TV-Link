@@ -545,6 +545,7 @@ object Tv {
             if (added.isNotEmpty()) remove(added)
         }))
     }
-    suspend fun picture(): ByteArray? = get("/api/screen") { r -> if (r.code == 200) r.body?.bytes() else null }
+    /** The TV's screen now. A TV app that does not know [wide] sends the usual size. */
+    suspend fun picture(wide: Boolean = false): ByteArray? = get(if (wide) "/api/screen?w=1280" else "/api/screen") { r -> if (r.code == 200) r.body?.bytes() else null }
     suspend fun apps(): List<Pair<String, String>>? = get("/api/apps") { r -> JSONObject(r.body!!.string()).getJSONArray("apps").objects().map { it.getString("pkg") to it.getString("name") } }
 }

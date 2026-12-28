@@ -100,7 +100,7 @@ fun VideosScreen(askVideos: () -> Unit) {
 
     Column {
         // Search and filters slide away while the list is read; the bar for chosen videos stays.
-        Column(Modifier.hideUp(chosen.isEmpty())) {
+        Column(Modifier.hideUp(1, stay = chosen.isNotEmpty())) {
         if (chosen.isNotEmpty()) Surface(color = MaterialTheme.colorScheme.secondaryContainer) {
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ chosen = emptySet() }) { Icon(Icons.Rounded.Close, "Cancel") }

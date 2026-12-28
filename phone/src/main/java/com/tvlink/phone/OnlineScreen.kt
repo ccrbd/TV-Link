@@ -65,7 +65,7 @@ import java.util.concurrent.TimeUnit
 fun OnlineScreen() {
     var part by rememberSaveable { mutableIntStateOf(0) }
     Column {
-        Row(Modifier.hideUp().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.hideUp(1).padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(part == 0, { part = 0 }, { Text("Files") }, leadingIcon = { Icon(Icons.Rounded.Dns, null, Modifier.size(18.dp)) })
             FilterChip(part == 1, { part = 1 }, { Text("Live TV") }, leadingIcon = { Icon(Icons.Rounded.LiveTv, null, Modifier.size(18.dp)) })
         }
@@ -127,7 +127,8 @@ private fun FilesPane() {
     val going = places.filter { (k, p) -> roots.any { k.startsWith(it) } && !p.done && p.pos > 30_000 }.toList().sortedByDescending { it.second.at }.take(12)
     val favs = h.optJSONArray("favs").objs().filter { it.optString("kind") != "channel" }
     val recent = h.optJSONArray("recent").objs()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+    val rows = rememberLazyListState(); Follow(rows)
+    LazyColumn(Modifier.fillMaxSize(), rows, contentPadding = PaddingValues(bottom = 16.dp)) {
         if (going.isNotEmpty()) item("go") {
             Text("Continue watching", Modifier.padding(16.dp, 12.dp, 16.dp, 8.dp), style = MaterialTheme.typography.titleSmall)
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -239,9 +240,9 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, instead:
     fun act(o: JSONObject) { scope.launch { change(o).join(); tick++ } } // the list again once the TV has it
     val d = data
     Column {
-        Row(Modifier.hideUp().padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.hideUp(2).padding(start = 4.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(up) { Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back") }
-            Text(d?.optString("title") ?: Uri.decode(url.trimEnd('/').substringAfterLast('/')), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(d?.optString("title") ?: Uri.decode(url.trimEnd('/').substringAfterLast('/')).takeIf { !it.endsWith(".html") }.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (d != null) {
                 val fav = d.optBoolean("fav")
                 IconButton({ act(JSONObject().put("op", if (fav) "fav-" else "fav+").put("url", url).put("title", d.optString("title")).put("kind", "dir")) }) {
@@ -284,7 +285,7 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, instead:
             }) }
         }
         val videos = shown.filter { !it.optBoolean("dir") }
-        if (all.size > 12) SearchField(q, "Search ${all.size} here", Modifier.hideUp().padding(horizontal = 16.dp)) { q = it }
+        if (all.size > 12) SearchField(q, "Search ${all.size} here", Modifier.hideUp(3).padding(horizontal = 16.dp)) { q = it }
         val list = rememberLazyListState()
         Box(Modifier.fillMaxSize()) {
             LazyColumn(Modifier.fillMaxSize(), list, contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -441,7 +442,7 @@ private fun LivePane() {
         }
     }
     Column {
-        if (!land) Box(Modifier.hideUp()) { head() }
+        if (!land) Box(Modifier.hideUp(2)) { head() }
         val shown = remember(all, group, q) { all.orEmpty().filter { (group.isEmpty() || it.optString("group") == group) && matches(q, it.optString("name"), it.optString("group")) } }
         val st = rememberLazyListState()
         Box(Modifier.fillMaxSize()) {

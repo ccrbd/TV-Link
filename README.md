@@ -19,7 +19,7 @@ It was made for a Rangs TV (Android 9, 1 GB RAM) whose built-in casting app was 
 - Library: folders on an HTTP file server (h5ai and plain index pages), with poster, story and rating from TMDB (with your own free TMDB key), continue watching and favourites. The film sites dflix and Circle FTP of internet providers in Bangladesh can be browsed as posters, with search and filters; they work only on networks those providers reach.
 - Sites the router's DNS does not know are looked up with a public DNS, and played through the TV app.
 - Live TV: M3U channel lists from a link or a file; channels that do not work are checked and set aside. A sample Bangladesh list is built in.
-- Remote: arrows and typing need the TV Link keyboard switched on in the TV's settings once. Volume, the TV screen and touching it work without it.
+- Remote: arrows and typing need the TV Link keyboard switched on in the TV's settings once. Volume, the TV screen and touching it work without it. On the phone the TV screen can fill the phone sideways, to touch it anywhere, with a joystick for the arrows that can be moved.
 - Updates: the phone app or web page can send a new TV app to the TV.
 
 Away from home, reach the TV through your home network's VPN; the apps need nothing extra.

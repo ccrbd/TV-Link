@@ -39,12 +39,14 @@ import kotlin.math.roundToInt
 /** A handle on the right edge of a long list: shows how far down it is, and drags straight to any place in it. */
 @Composable
 fun BoxScope.ScrollBar(state: LazyListState) {
+    Follow(state)
     val info = state.layoutInfo
     Bar(info.totalItemsCount, info.visibleItemsInfo.size, state.firstVisibleItemIndex) { state.scrollToItem(it) }
 }
 
 @Composable
 fun BoxScope.ScrollBar(state: LazyGridState) {
+    Follow(state)
     val info = state.layoutInfo
     Bar(info.totalItemsCount, info.visibleItemsInfo.size, state.firstVisibleItemIndex) { state.scrollToItem(it) }
 }

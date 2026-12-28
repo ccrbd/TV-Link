@@ -28,6 +28,7 @@ import java.io.ByteArrayOutputStream
  */
 object ScreenView {
     private const val WIDTH = 854
+    private const val WIDE = 1280 // for the phone's full screen, where text has to be readable
     private const val IDLE_MS = 15_000L
     private val thread = HandlerThread("screen").apply { start() }
     private val handler = Handler(thread.looper)
@@ -37,6 +38,7 @@ object ScreenView {
     private var held: Image? = null
     private var full: Bitmap? = null
     private var small: Bitmap? = null
+    private var seen = Rect() // the part of [full] that is the screen; rows can be padded
     private var lastAsked = 0L
     private var screen = Point()
 
@@ -67,12 +69,13 @@ object ScreenView {
     }
 
     /** JPEG of the latest frame, or null when there is none yet. */
-    @Synchronized fun jpeg(c: Context): ByteArray? {
+    @Synchronized fun jpeg(c: Context, wide: Boolean = false): ByteArray? {
         val p = projection ?: return null
         lastAsked = SystemClock.elapsedRealtime()
         if (display != null && size(c) != screen) pause() // apps can change the display size
         if (display == null) begin(c, p)
-        held?.let { shrink(it); it.close(); held = null }
+        val w = if (wide) WIDE else WIDTH
+        held?.let { take(it); it.close(); held = null; shrink(w) } ?: if (small?.width != w) shrink(w) else Unit // nothing new, but another size is asked for
         val b = small ?: return null
         return ByteArrayOutputStream(60_000).also { b.compress(Bitmap.CompressFormat.JPEG, 55, it) }.toByteArray()
     }
@@ -99,13 +102,18 @@ object ScreenView {
         handler.postDelayed(idle, 5000)
     }
 
-    private fun shrink(img: Image) {
-        val pl = img.planes[0]; val rowPx = pl.rowStride / pl.pixelStride // rows can be padded
+    private fun take(img: Image) {
+        val pl = img.planes[0]; val rowPx = pl.rowStride / pl.pixelStride
         val f = full?.takeIf { it.width == rowPx && it.height == img.height } ?: Bitmap.createBitmap(rowPx, img.height, Bitmap.Config.ARGB_8888).also { full = it }
         f.copyPixelsFromBuffer(pl.buffer)
-        val h = WIDTH * img.height / img.width
-        val out = small?.takeIf { it.height == h } ?: Bitmap.createBitmap(WIDTH, h, Bitmap.Config.ARGB_8888).also { small = it }
-        Canvas(out).drawBitmap(f, Rect(0, 0, img.width, img.height), Rect(0, 0, WIDTH, h), Paint(Paint.FILTER_BITMAP_FLAG))
+        seen = Rect(0, 0, img.width, img.height)
+    }
+
+    private fun shrink(w: Int) {
+        val f = full ?: return
+        val h = w * seen.height() / seen.width()
+        val out = small?.takeIf { it.width == w && it.height == h } ?: Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { small = it }
+        Canvas(out).drawBitmap(f, seen, Rect(0, 0, w, h), Paint(Paint.FILTER_BITMAP_FLAG))
     }
 
     @Synchronized private fun pause() {
