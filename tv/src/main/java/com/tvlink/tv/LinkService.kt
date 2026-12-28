@@ -50,7 +50,6 @@ class LinkService : Service() {
             lastTick = now
             if (server?.isAlive != true) startServer()
             if (advertised != lanAddress()) advertise()
-            StartJob.keep(this@LinkService)
             handler.postDelayed(this, 10_000)
         }
     }
