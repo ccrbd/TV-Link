@@ -6,18 +6,22 @@ import java.io.File
 import java.util.concurrent.Executors
 
 /** One video to play. Either a web address, or a path on a paired phone ([dev]), whose address may change. */
-class Item(val id: String, val key: String, val title: String, val ms: Long, val url: String, val dev: String, val path: String, val from: String) {
+class Item(val id: String, val key: String, var title: String, val ms: Long, val url: String, val dev: String, val path: String, val from: String) {
     /** Subtitle files added to it, which one is shown ("" as the video says, "off", "t<track>", "x<added>") and how late (ms). */
     val subs = ArrayList<Sub>()
     var pick = ""
     var delay = 0L
+    /** Where the site tells this video's own subtitles; empty once they were looked for. See [Dflix]. */
+    var page = ""
+    /** Came along because it follows a video chosen on the TV (the next episodes); it goes when another one is chosen. */
+    var along = false
     fun json() = JSONObject().put("id", id).put("key", key).put("title", title).put("ms", ms).put("url", url).put("dev", dev).put("path", path).put("from", from)
-        .put("subs", JSONArray().apply { subs.forEach { put(it.json()) } }).put("pick", pick).put("delay", delay)
+        .put("subs", JSONArray().apply { subs.forEach { put(it.json()) } }).put("pick", pick).put("delay", delay).put("page", page).put("along", along)
     fun subsJson() = JSONArray().apply { subs.forEach { put(it.json()) } }
     companion object {
         fun of(o: JSONObject) = Item(o.getString("id"), o.getString("key"), o.getString("title"), o.optLong("ms"), o.optString("url"), o.optString("dev"), o.optString("path"), o.optString("from")).apply {
             o.optJSONArray("subs")?.let { a -> for (i in 0 until a.length()) subs.add(Sub.of(a.getJSONObject(i))) }
-            pick = o.optString("pick"); delay = o.optLong("delay")
+            pick = o.optString("pick"); delay = o.optLong("delay"); page = o.optString("page"); along = o.optBoolean("along")
         }
     }
 }
@@ -64,6 +68,9 @@ object Queue {
         changed()
         return fit.size
     }
+
+    /** Removes what only came along with the video chosen before. */
+    @Synchronized fun dropAlong() { val i = index(cur); val go = items.filterIndexed { k, x -> k > i && x.along }.toSet(); if (items.removeAll(go)) changed() }
 
     /** Changes one video's subtitle details. False when it is no longer in the queue. */
     @Synchronized fun edit(id: String, f: (Item) -> Unit): Boolean { val i = items.getOrNull(index(id)) ?: return false; f(i); changed(); return true }

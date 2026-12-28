@@ -177,8 +177,11 @@ input[type=checkbox]{accent-color:var(--acc);width:18px;height:18px;vertical-ali
 .searchbox{position:relative;max-width:420px;flex:1;min-width:180px}
 .searchbox .i{position:absolute;left:11px;top:11px;color:var(--dim);pointer-events:none}
 .searchbox input{padding-left:38px}
+.sitebar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:18px;align-items:center}
+.filters{display:flex;flex-wrap:wrap;gap:8px}.filters[hidden]{display:none}.filters select{width:auto;max-width:170px;cursor:pointer}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:18px 14px}
 .tile{position:relative;display:flex;flex-direction:column;gap:6px;background:transparent;padding:0;text-align:left;white-space:normal;align-items:stretch;border-radius:10px}
+.tile,.cw{justify-content:flex-start}
 .tile:hover{background:transparent}
 .tile .pst{position:relative;aspect-ratio:2/3;border-radius:10px;background:var(--card) center/cover no-repeat;display:grid;place-items:center;overflow:hidden;transition:box-shadow .12s}
 .tile:hover .pst{box-shadow:0 0 0 2px var(--acc)}
@@ -970,18 +973,20 @@ async function loadHome(){const r=await api('lib');if(!r.ok)throw 0;L.home=await
 async function change(o){try{const r=await api('lib',{method:'POST',body:JSON.stringify(o)});const j=await r.json();if(j.servers)L.home=j;if(j.error)say(j.error);tmdbUi();return j}catch{say('The TV did not answer');return null}}
 function matches(q,...t){const all=t.join(' ').toLowerCase();return q.toLowerCase().split(/[ ._-]/).every(w=>!w||all.includes(w))}
 const natural=(a,b)=>a.localeCompare(b,undefined,{numeric:true,sensitivity:'base'});
-const EXT=/\.[A-Za-z0-9]{2,4}$/,EP=/^(.*?)[ ._-]+(S\d{1,2}E\d{1,3}(?:-?E\d{1,3})?)[ ._-]*(.*)$/i;
+const EXT=/\.[A-Za-z0-9]{2,4}$/,EP=/^(.*?)[ ._-]+(S\d{1,2}E\d{1,4}(?:-?E\d{1,4})?)[ ._-]*(.*)$/i;
 const tidy=n=>{n=n.replace(EXT,'');return n.includes(' ')?n:n.replace(/[._]/g,' ')};
 const trimE=s=>s.replace(/^[ \-.]+|[ \-.]+$/g,'');
 const dec=s=>{try{return decodeURIComponent(s)}catch{return s}};
 const clean=s=>s.replace(/\s*\[(tmdb|imdb|tvdb)[^\]]*\]/ig,'').trim()||s;
 function episodeName(f){const n=tidy(f),m=n.match(EP);if(!m)return n;const r=trimE(m[3]);return r?m[2].toUpperCase()+' · '+r:m[2].toUpperCase()}
 function fileTitle(u){const n=tidy(dec(u.replace(/\/+$/,'').split('/').pop())),m=n.match(EP);if(!m)return n;return[trimE(m[1]),m[2].toUpperCase(),trimE(m[3])].filter(Boolean).join(' · ')}
-const epKey=name=>{const m=name.replace(EXT,'').match(EP);return m?m[2].toUpperCase().slice(0,6):''};
+const epKey=name=>{const m=name.replace(EXT,'').match(EP),k=m&&m[2].match(/(\d+)\D+(\d+)/);return k?'S'+k[1].padStart(2,'0')+'E'+k[2].padStart(2,'0'):''};
 const done=p=>!!p&&p[1]>0&&p[0]>=p[1]-Math.max(15000,p[1]/33);
 function stats(o){const s=o.stats;if(!s)return'';const[n,w]=s;return!n?'':!w?n+' video'+(n===1?'':'s'):w>=n?'All '+n+' watched':w+' of '+n+' watched'}
 function facts(m){return[m.year,m.rating>0?'★ '+(+m.rating).toFixed(1):'',m.minutes>0?(Math.floor(m.minutes/60)?Math.floor(m.minutes/60)+'h ':'')+m.minutes%60+'m':'',m.seasons>0&&m.season==null?m.seasons+' season'+(m.seasons===1?'':'s'):''].filter(Boolean).join(' · ')}
-const playItem=(o,title)=>({url:o.url,title,subs:o.subs||[]});
+// Sites that are no plain folders say themselves how a video is called, and where more about it is told.
+const titleOf=u=>{const k=L.home&&L.home.names&&L.home.names[u];return k&&k.title||fileTitle(u)};
+const playItem=o=>({url:o.url,title:o.title||titleOf(o.url),subs:o.subs||[],page:o.page||''});
 // Plays at once and offers to go back: a click on the wrong row is easy to undo.
 function playFiles(l,at){if(!l.length)return;const before=P.state&&P.state!=='idle'?Q.cur:'',pos=P.time||0,had=new Set(Q.items.map(i=>i.id));
   if(!ws||ws.readyState!==1)return say('Not connected to the TV');send({t:'add',at,items:l});
@@ -1015,8 +1020,8 @@ function drawHome(g,keep){if(g!==libGen||!L.home)return;const y=$('#main').scrol
   const going=[...places].filter(([k,p])=>roots.some(r=>k.startsWith(r))&&!done(p)&&p[0]>30000).sort((a,b)=>b[1][2]-a[1][2]).slice(0,12);
   if(going.length){out.push(secHead('Continue watching'));
     out.push(el('div',{className:'hscroll'},...going.map(([u,p])=>{const th=el('span',{className:'thumb'},ic('play'),el('span',{className:'left',textContent:clock(p[1]-p[0])+' left'}),el('span',{className:'prog'},el('i',{style:`width:${Math.min(100,p[0]/p[1]*100)}%`})));
-      const dir=u.slice(0,u.lastIndexOf('/')+1);meta(dir).then(m=>{if(!m)return;const e=m.episodes&&m.episodes[epKey(dec(u.split('/').pop()))];const pic=(e&&e.still)||m.backdrop||'';if(pic)th.style.backgroundImage=`url("${pic}")`});
-      return el('button',{className:'cw',title:fileTitle(u),onclick:()=>playFiles([{url:u,title:fileTitle(u)}],'now')},th,el('b',{textContent:fileTitle(u)}))})))}
+      const kn=h.names&&h.names[u];if(kn){if(kn.pic)th.style.backgroundImage=`url("${kn.pic}")`}else{const dir=u.slice(0,u.lastIndexOf('/')+1);meta(dir).then(m=>{if(!m)return;const e=m.episodes&&m.episodes[epKey(dec(u.split('/').pop()))];const pic=(e&&e.still)||m.backdrop||'';if(pic)th.style.backgroundImage=`url("${pic}")`})}
+      return el('button',{className:'cw',title:titleOf(u),onclick:()=>playFiles([{url:u,title:titleOf(u)}],'now')},th,el('b',{textContent:titleOf(u)}))})))}
   const favs=(h.favs||[]).filter(f=>f.kind!=='channel');
   if(favs.length){out.push(secHead('Favourites'),el('div',{className:'list'},...favs.map(f=>{const dir=f.kind==='dir';
     return lrow({icon:dir?'folder':'play',title:f.title||fileTitle(f.url),sub:stats(f),click:()=>dir?openFolder(f.url):playFiles([{url:f.url,title:f.title||fileTitle(f.url)}],'now'),
@@ -1036,7 +1041,9 @@ async function addServer(){const v=await ask({title:'Add a file server',text:'Su
   if(v){await change({op:'server+',name:v.name,url:v.url});renderLib()}}
 
 function crumbs(d){const u=d&&d.url||L.folder,srv=((L.home&&L.home.servers)||[]).filter(s=>u.startsWith(s.url)).sort((a,b)=>b.url.length-a.url.length)[0];
-  const c=[['Files','']];if(srv){c.push([srv.name,srv.url]);let acc=srv.url;u.slice(srv.url.length).split('/').filter(Boolean).forEach(s=>{acc+=s+'/';c.push([clean(dec(s)),acc])})}
+  const c=[['Files','']];if(d&&d.site){c.push([srv&&srv.name||d.site,srv?srv.url:'https://'+d.site+'/']);if(d.parent&&d.parent.includes('/title/'))c.push([d.title.split(' · ')[0],d.parent]);if(!d.grid)c.push([d.parent&&d.parent.includes('/title/')?d.title.split(' · ').pop():d.title,u])}
+  else if(srv&&/^https:\/\/dflix\.live\//.test(u))c.push([srv.name,srv.url]); // its addresses say nothing until the page is there
+  else if(srv){c.push([srv.name,srv.url]);let acc=srv.url;u.slice(srv.url.length).split('/').filter(Boolean).forEach(s=>{acc+=s+'/';c.push([clean(dec(s)),acc])})}
   else c.push([d&&d.title||clean(dec(u.replace(/\/+$/,'').split('/').pop())),u]);
   const nav=el('nav',{className:'crumbs',ariaLabel:'Folders'});
   c.forEach(([n,cu],k)=>{if(k)nav.append(el('span',{className:'sep',textContent:'›'}));const b=el('button',{textContent:n,title:n,onclick:()=>cu===L.folder?0:openFolder(cu)});if(k===c.length-1)b.setAttribute('aria-current','page');nav.append(b)});return nav}
@@ -1048,39 +1055,39 @@ async function renderFolder(g){const u=L.folder;let c=ls.get(u);
     if(g!==libGen)return;if(d.error){lib.replaceChildren(head(null),failed(d.error,renderLib));return}c={d,at:Date.now()};ls.set(u,c);if(ls.size>40)ls.delete(ls.keys().next().value)}
   drawFolder(c.d,head(c.d),g)}
 let folderQ='';
-function drawFolder(d,head,g){const u=d.url||L.folder,all=d.items||[];
+function drawFolder(d,head,g){if(d.grid)return drawSite(d,head,g);const u=d.url||L.folder,all=d.items||[];
   const vids=()=>all.filter(e=>!e.dir).sort(sorter);
   const seenOf=e=>e.watched||done(places.get(e.url));
   const act=async o=>{await change(o);ls.delete(L.folder);if(g===libGen)renderLib()};
-  const playFrom=(e,at)=>{const v=shown().filter(x=>!x.dir),k=v.indexOf(e);playFiles((at==='now'?v.slice(k,k+50):[e]).map(x=>playItem(x,fileTitle(x.url))),at)};
+  const playFrom=(e,at)=>{const v=shown().filter(x=>!x.dir),k=v.indexOf(e);playFiles((at==='now'?v.slice(k,k+50):[e]).map(x=>playItem(x)),at)};
   const title=el('div',{className:'ftitle'},el('h1',{textContent:d.title||clean(dec(u.replace(/\/+$/,'').split('/').pop()))}),
-    (()=>{const v=all.filter(e=>!e.dir);return v.length>1?el('button',{onclick:()=>{const s=vlist();playFiles(s.map(x=>playItem(x,fileTitle(x.url))),'now')}},ic('play'),'Play all'):null})(),
+    (()=>{const v=all.filter(e=>!e.dir);return v.length>1?el('button',{onclick:()=>{const s=vlist();playFiles(s.map(x=>playItem(x)),'now')}},ic('play'),'Play all'):null})(),
     favBtn(!!d.fav,()=>act({op:d.fav?'fav-':'fav+',url:u,title:d.title,kind:'dir'})),
-    moreBtn('More for this folder',()=>{const v=vids();return[{label:'Play all',icon:'play',off:!v.length,act:()=>playFiles(v.map(x=>playItem(x,fileTitle(x.url))),'now')},
-      {label:'Add all to the queue',icon:'listadd',off:!v.length,act:()=>playFiles(v.map(x=>playItem(x,fileTitle(x.url))),'end')},
+    moreBtn('More for this folder',()=>{const v=vids();return[{label:'Play all',icon:'play',off:!v.length,act:()=>playFiles(v.map(x=>playItem(x)),'now')},
+      {label:'Add all to the queue',icon:'listadd',off:!v.length,act:()=>playFiles(v.map(x=>playItem(x)),'end')},
       {label:'Mark all watched',icon:'ok',off:!v.length,act:()=>act({op:'seen',v:true,urls:v.map(x=>x.url)})},
       {label:'Mark all not watched',icon:'x',off:!v.length,act:()=>act({op:'seen',v:false,urls:v.map(x=>x.url)})},
       {label:L.newest?'Sort by name':'Newest first',icon:'sort',act:()=>{L.newest=!L.newest;localStorage.libNewest=L.newest?'1':'0';draw()}},
       {label:'Look again on the server',icon:'refresh',act:()=>{L.fresh=true;renderLib()}}]}));
-  const sorter=(a,b)=>(!!b.dir-!!a.dir)||(L.newest?String(b.date||'').localeCompare(String(a.date||'')):natural(a.name,b.name));
+  const sorter=(a,b)=>d.sorted?0:(!!b.dir-!!a.dir)||(L.newest?String(b.date||'').localeCompare(String(a.date||'')):natural(a.name,b.name));
   const shown=()=>all.filter(e=>matches(folderQ,e.name)).sort(sorter);
   if(L.lastFolder!==u){folderQ='';L.lastFolder=u}
   const search=all.length>12?el('div',{className:'searchbox'},ic('search'),el('input',{type:'search',value:folderQ,placeholder:'Search '+all.length+' here',ariaLabel:'Search this folder',oninput:e=>{folderQ=e.target.value;draw(true)}})):null;
   const about=el('div');const body=el('div');
   let M=null;
   // The details at the top of a movie's, series' or season's folder.
-  if(likely(dec(u.replace(/\/+$/,'').split('/').pop()),u))meta(u,true).then(m=>{if(!m||g!==libGen||!m.title)return;M=m;drawAbout();draw(true)});
+  if(d.about)M=d.about;else if(likely(dec(u.replace(/\/+$/,'').split('/').pop()),u))meta(u,true).then(m=>{if(!m||g!==libGen||!m.title)return;M=m;drawAbout();draw(true)});
   function drawAbout(){if(!M||folderQ)return about.replaceChildren();const v=vids(),k=v.findIndex(e=>!seenOf(e)),e=v[k<0?0:k],p=e&&places.get(e.url);
     const box=el('div',{className:'about'},M.poster&&el('div',{className:'poster',style:`background-image:url("${M.poster}")`}),
       el('div',{style:'min-width:0;flex:1'},el('h2',{textContent:M.title+(M.season!=null?' · Season '+M.season:'')}),el('div',{className:'facts',textContent:facts(M)}),
         (M.genres||[]).length?el('div',{className:'genres',textContent:M.genres.join(', ')}):null,
         M.overview&&el('div',{className:'story',textContent:M.overview,title:'Click to read all',onclick:e=>e.currentTarget.classList.toggle('open')}),
         el('div',{className:'row'},e&&el('button',{className:'main',onclick:()=>playFrom(e,'now')},ic('play'),(p&&p[0]>30000&&!done(p)?'Go on with ':'Play ')+(v.length>1?episodeName(e.name).split(' · ')[0]:'')),
-          v.length>1&&el('button',{onclick:()=>playFiles(v.map(x=>playItem(x,fileTitle(x.url))),'end')},ic('listadd'),'Add all to queue'))));
+          v.length>1&&el('button',{onclick:()=>playFiles(v.map(x=>playItem(x)),'end')},ic('listadd'),'Add all to queue'))));
     if(M.backdrop)box.style.backgroundImage=`url("${M.backdrop}")`;about.replaceChildren(box)}
   function draw(keepScroll){drawAbout();const s=shown(),dirs=s.filter(e=>e.dir),vs=s.filter(e=>!e.dir),out=[];
     if(!s.length)out.push(el('div',{className:'empty',textContent:all.length?'Nothing found':'This folder is empty'}));
-    const posters=L.home&&L.home.tmdb&&dirs.some(e=>likely(e.name,e.url));
+    const posters=!d.site&&L.home&&L.home.tmdb&&dirs.some(e=>likely(e.name,e.url));
     if(dirs.length){const box=el('div',{className:posters?'tiles':'list'});out.push(box);more(box,dirs,posters?tile:folderRow)}
     if(vs.length){if(dirs.length)out.push(secHead(vs.length+' video'+(vs.length===1?'':'s')));const box=el('div',{className:'list'});out.push(box);more(box,vs,epRow)}
     body.replaceChildren(...out);if(!keepScroll)restoreScroll()}
@@ -1095,7 +1102,7 @@ function drawFolder(d,head,g){const u=d.url||L.folder,all=d.items||[];
     const th=el('span',{className:'thumb'+(ep&&ep.still?' still':'')+(M&&M.episodes?'':' small')},ic(seen?'check':'play',seen?'ck':''),!seen&&p&&p[1]>0&&p[0]>0?el('span',{className:'prog'},el('i',{style:`width:${Math.min(100,p[0]/p[1]*100)}%`})):null);
     if(ep&&ep.still)th.style.backgroundImage=`url("${ep.still}")`;
     const name=ep&&ep.name?episodeName(e.name).split(' · ')[0]+' · '+ep.name:episodeName(e.name);
-    const sub=[!seen&&p&&p[1]>0&&p[0]>0?clock(p[1]-p[0])+' left':'',e.size>0?mb(e.size):'',String(e.date||'').slice(0,10),(e.subs||[]).length?'subtitles':''].filter(Boolean).join(' · ');
+    const sub=[!seen&&p&&p[1]>0&&p[0]>0?clock(p[1]-p[0])+' left':'',e.size>0?mb(e.size):'',e.note||'',String(e.date||'').slice(0,10),(e.subs||[]).length?'subtitles':''].filter(Boolean).join(' · ');
     const r=el('div',{className:'lrow ep'+(seen?' seen':'')},el('button',{className:'lmain',title:'Play '+name+(vlist().length>1?', then the ones after it':''),onclick:()=>playFrom(e,'now')},th,
       el('span',{className:'lt'},el('b',{textContent:name}),sub&&el('small',{textContent:sub}),ep&&ep.overview&&el('span',{className:'ov',textContent:ep.overview}))),
       btn('listadd','Add to queue',()=>playFrom(e,'end'),'ghost icon act'),
@@ -1103,11 +1110,35 @@ function drawFolder(d,head,g){const u=d.url||L.folder,all=d.items||[];
         p&&p[0]>0&&!seen&&{label:'Play from the start',icon:'back10',act:async()=>{await change({op:'seen',v:false,url:e.url});playFrom(e,'now');ls.delete(L.folder)}},
         {label:'Play next',icon:'listnext',act:()=>playFrom(e,'next')},{label:'Add to the queue',icon:'listadd',act:()=>playFrom(e,'end')},
         {label:seen?'Mark not watched':'Mark watched',icon:seen?'x':'ok',act:()=>act({op:'seen',v:!seen,url:e.url})},
-        {label:e.fav?'Remove from favourites':'Add to favourites',icon:'star',act:()=>act({op:e.fav?'fav-':'fav+',url:e.url,title:fileTitle(e.url),kind:'video'})}]));
+        {label:e.fav?'Remove from favourites':'Add to favourites',icon:'star',act:()=>act({op:e.fav?'fav-':'fav+',url:e.url,title:e.title||fileTitle(e.url),kind:'video'})}]));
     r.dataset.u=e.url;return r}
   const vlist=()=>shown().filter(x=>!x.dir);
   lib._ep=k=>{if(!$('#menu').hidden||g!==libGen)return;(k?[...lib.querySelectorAll(`.ep[data-u="${CSS.escape(k)}"]`)]:[...lib.querySelectorAll('.ep')]).forEach(r=>{const e=all.find(x=>x.url===r.dataset.u);if(e)r.replaceWith(epRow(e))})};
   lib.replaceChildren(...[head,title,search&&el('div',{style:'margin-bottom:16px;display:flex'},search),about,body].filter(Boolean));draw()}
+// A film site (dflix): posters, with what the TV says can be chosen above them. More come as the page is scrolled.
+const sites=new Map(); // address -> what was loaded and searched, so a film's page leads back to the same place
+function drawSite(d,head,g){const u=d.url;let S=sites.get(u);if(!S||S.d!==d){S={d,items:[...d.items],more:d.more||'',q:'',found:null};sites.set(u,S);if(sites.size>12)sites.delete(sites.keys().next().value)}
+  const box=el('div',{className:'tiles'}),end=el('div');let t=0,n=0;
+  const tile=e=>{const m=e.meta||{},st=stats(e),pst=el('span',{className:'pst'+(m.poster?' has':''),style:m.poster?`background-image:url("${m.poster.replace('/w342/','/w185/')}")`:''},ic('film'));
+    if(st.startsWith('All'))pst.append(el('span',{className:'badge',title:'All watched'},ic('check')));
+    if(e.fav)pst.append(el('span',{className:'badge fav',style:'left:6px;right:auto',title:'Favourite'},ic('star')));
+    return el('button',{className:'tile',title:e.name+(m.overview?'\n'+m.overview:''),onclick:()=>openFolder(e.url)},pst,el('b',{textContent:m.title||e.name}),
+      el('small',{className:st?'acc':'',textContent:st||[m.year,m.rating>0?'★ '+(+m.rating).toFixed(1):'',m.kind==='tv'?'Series':''].filter(Boolean).join(' · ')}))};
+  const add=l=>{const have=new Set([...box.children].map(b=>b._u));l.forEach(e=>{if(have.has(e.url))return;have.add(e.url);const b=tile(e);b._u=e.url;box.append(b)})};
+  const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))next()},{root:$('#main'),rootMargin:'900px'});
+  async function next(){if(g!==libGen)return io.disconnect();if(S.busy||S.found||!S.more)return;S.busy=true;
+    try{const r=await(await api('ls?u='+encodeURIComponent(S.more))).json();if(r.error)throw 0;S.items.push(...r.items);S.more=r.more||'';if(g===libGen&&!S.found)add(r.items)}
+    catch{end.replaceChildren(failed('The rest did not load.',()=>{S.busy=false;tail();next()}));return}
+    S.busy=false;tail()}
+  function tail(){io.disconnect();end.replaceChildren(...(S.found||!S.more?[]:[loading()]));if(!S.found&&S.more)io.observe(end)}
+  function draw(){box.replaceChildren();const l=S.found||S.items;add(l);filters.hidden=!!S.found;tail();if(!l.length)end.replaceChildren(el('div',{className:'empty',textContent:'Nothing found'}))}
+  const filters=el('div',{className:'filters'},...(d.filters||[]).map(f=>el('select',{ariaLabel:f.name,onchange:e=>openFolder(e.target.value)},...(!f.pick&&!/^All /.test((f.options[0]||{}).name)?[el('option',{textContent:f.name})]:[]),
+    ...f.options.map((o,k)=>el('option',{value:o.url,textContent:o.name,selected:f.pick?o.name===f.pick:!k})))));
+  const search=el('div',{className:'searchbox'},ic('search'),el('input',{type:'search',value:S.q,placeholder:'Search '+d.title,ariaLabel:'Search '+d.title,oninput:e=>{S.q=e.target.value;clearTimeout(t);const k=++n,q=S.q.trim();
+    if(!q){S.found=null;return draw()}
+    t=setTimeout(async()=>{let r;try{r=await(await api('ls?u='+encodeURIComponent(d.search+encodeURIComponent(q)))).json()}catch{r={error:'The TV did not answer.'}}
+      if(k!==n||g!==libGen)return;if(r.error)return say(r.error);S.found=r.items;draw()},400)}}));
+  lib.replaceChildren(head,el('div',{className:'sitebar'},search,filters),box,end);draw();restoreScroll()}
 // Long folders (a thousand movies) are shown a part at a time, as they scroll into view.
 function more(box,arr,f,n=120){let i=0;const step=()=>{const fr=document.createDocumentFragment();arr.slice(i,i+n).forEach(x=>fr.append(f(x)));i+=n;box.append(fr);
   if(i<arr.length){const s=el('div',{className:'sentinel'});box.append(s);const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){io.disconnect();s.remove();step()}},{root:$('#main'),rootMargin:'900px'});io.observe(s)}};step()}

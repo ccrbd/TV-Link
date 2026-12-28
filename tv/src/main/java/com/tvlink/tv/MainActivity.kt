@@ -39,6 +39,7 @@ class MainActivity : Activity() {
 
         val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
         resume = button("") { val r = Playback.command(this, "play", 0); if (r.isNotEmpty()) toast(r) }; menu.addView(resume)
+        val library = button("Library: films, series and live TV") { startActivity(android.content.Intent(this, LibraryActivity::class.java)) }; menu.addView(library)
         keyboard = button("") { Chosen.open(this) }; menu.addView(keyboard)
         screen = button("") { if (!ScreenView.allowed) ScreenView.ask(this) else toast("Already allowed") }; menu.addView(screen)
         menu.addView(button("Forget all phones and computers") {
@@ -58,7 +59,7 @@ class MainActivity : Activity() {
             addView(menu, LinearLayout.LayoutParams(0, -1, 1f).apply { leftMargin = dp(40) })
         })
         update()
-        (if (resume.visibility == android.view.View.VISIBLE) resume else keyboard).requestFocus()
+        (if (resume.visibility == android.view.View.VISIBLE) resume else library).requestFocus()
     }
 
     /** The very first start of the video engine took 37 seconds on the real TV, so do it once ahead of time. */

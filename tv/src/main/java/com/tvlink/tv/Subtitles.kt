@@ -6,8 +6,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.IOException
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.concurrent.Executors
 
 /** A subtitle file added to a video. The TV keeps its own copy, so it still works when the phone is gone. */
@@ -45,22 +43,17 @@ object Subtitles {
 
     /** Downloads one subtitle file. Throws with a message for the person when it cannot. */
     fun fetch(url: String, kind: String, quiet: Boolean = false): File {
-        val c = URL(url).openConnection() as HttpURLConnection
-        try {
-            c.connectTimeout = 6000; c.readTimeout = 10_000; c.instanceFollowRedirects = true
-            c.setRequestProperty("User-Agent", "TVLink")
-            val code = c.responseCode
-            if (code != 200) throw IOException(if (quiet) "$code" else "The subtitle could not be downloaded ($code)")
-            val bytes = c.inputStream.use { i ->
-                val out = java.io.ByteArrayOutputStream(); val b = ByteArray(16_384)
-                while (true) { val n = i.read(b); if (n < 0) break; out.write(b, 0, n); if (out.size() > MAX_BYTES) throw IOException("That file is too big for a subtitle") }
-                out.toByteArray()
-            }
+        val r = Reach.open(url)
+        r.body.use { i ->
+            if (r.code != 200) throw IOException(if (quiet) "${r.code}" else "The subtitle could not be downloaded (${r.code})")
+            val out = java.io.ByteArrayOutputStream(); val b = ByteArray(16_384)
+            while (true) { val n = i.read(b); if (n < 0) break; out.write(b, 0, n); if (out.size() > MAX_BYTES) throw IOException("That file is too big for a subtitle") }
+            val bytes = out.toByteArray()
             if (!looksLikeText(bytes)) throw IOException("That is not a subtitle file")
             val f = File(dir, Queue.newId() + "." + kind)
             f.writeBytes(bytes)
             return f
-        } finally { c.disconnect() }
+        }
     }
 
     /** Subtitles sent as they are, by a browser. */
@@ -91,6 +84,19 @@ object Subtitles {
         val base = path.dropLast(name.length - name.lastIndexOf('.'))
         return listOf(".srt" to "srt", ".en.srt" to "srt", ".eng.srt" to "srt", ".vtt" to "vtt", ".ass" to "ass")
             .map { (end, k) -> u.buildUpon().encodedPath(base + end).build().toString() to k }
+    }
+
+    /** Gets the subtitle files a server has next to a video, for a video chosen on the TV itself. */
+    fun attach(i: Item, given: JSONArray?) {
+        if (given == null || given.length() == 0) return
+        work.execute {
+            for (k in 0 until minOf(given.length(), 8)) {
+                val g = given.getJSONObject(k)
+                runCatching { fetch(g.getString("url"), kind(g.optString("ext"), g.getString("url"))) }
+                    .onSuccess { Playback.addSub(i.id, Sub(g.optString("name").take(120).ifEmpty { "Subtitles" }, it.path), k == 0 && i.pick.isEmpty()) }
+                    .onFailure { Log.add("subtitle next to ${i.title.take(60)} not added: $it") }
+            }
+        }
     }
 
     /** Removes kept files that no video needs any more. */

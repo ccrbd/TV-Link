@@ -66,7 +66,7 @@ object Tmdb {
 
     /** Details for one folder: a series, a season of one (with its episodes), or a movie. {} when there are none. */
     fun meta(url: String): JSONObject {
-        if (!on || !url.startsWith("http")) return JSONObject()
+        if (!on || !url.startsWith("http") || Dflix.owns(url) || Dflix.isFile(url)) return JSONObject()
         val dir = if (url.endsWith("/")) url else "$url/"
         synchronized(this) {
             cache[dir]?.let { c -> if (!c.has("miss") || System.currentTimeMillis() - c.optLong("miss") < MISS_AGAIN) return if (c.has("miss")) JSONObject() else c }

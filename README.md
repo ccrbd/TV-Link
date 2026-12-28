@@ -14,8 +14,10 @@ It was made for a Rangs TV (Android 9, 1 GB RAM) whose built-in casting app was 
 
 - Phones and computers pair with a 6-digit code shown on the TV. Nothing works without pairing.
 - Video files play straight from the phone or computer; nothing is copied to the TV first. Links to videos and live streams (M3U8) work too.
-- Subtitles: files next to the video, files you pick, or an OpenSubtitles search (with your own free OpenSubtitles account).
-- Library: folders on an HTTP file server (h5ai and plain index pages), with poster, story and rating from TMDB (with your own free TMDB key), continue watching and favourites.
+- Subtitles: files next to the video, files you pick, or an OpenSubtitles search (with your own free OpenSubtitles account), from the phone or on the TV while the video plays (Down on the remote).
+- With the TV remote alone: browse the library and live TV, search, play, choose subtitles and sound.
+- Library: folders on an HTTP file server (h5ai and plain index pages), with poster, story and rating from TMDB (with your own free TMDB key), continue watching and favourites. The dflix film site of a Bangladeshi internet provider can be browsed as posters, with search and filters; it works only on that provider's network.
+- Sites the router's DNS does not know are looked up with a public DNS, and played through the TV app.
 - Live TV: M3U channel lists from a link or a file; channels that do not work are checked and set aside. A sample Bangladesh list is built in.
 - Remote: arrows and typing need the TV Link keyboard switched on in the TV's settings once. Volume, the TV screen and touching it work without it.
 - Updates: the phone app or web page can send a new TV app to the TV.

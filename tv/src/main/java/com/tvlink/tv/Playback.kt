@@ -39,6 +39,7 @@ object Playback {
     private const val SILENT_MS = 12_000L
     private const val STUCK_MS = 6_000L
     private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val look = java.util.concurrent.Executors.newSingleThreadExecutor()
     private val idle = JSONObject().put("state", "idle")
     private lateinit var app: Context
     private var peer: Messenger? = null
@@ -89,6 +90,18 @@ object Playback {
     /** Plays a live TV channel; [list] are the channels around it, for changing channel with the remote. */
     fun channel(c: Context, list: List<Live.Ch>, i: Int) = tune(c, Live.start(list, i))
 
+    /** Plays a channel of a list; the ones around it in that list (and group) come with up and down. */
+    fun live(c: Context, l: String, group: String, url: String): String {
+        val all = Lib.channels(l, false).optJSONArray("channels") ?: return "That list is not on the TV"
+        // Channels that did not work when last tried are skipped, unless one is chosen.
+        val list = (0 until all.length()).map { all.getJSONObject(it) }.filter { (group.isEmpty() || it.optString("group") == group) && (!it.optBoolean("dead") || it.optString("url") == url) }
+            .map { Live.Ch(it.optString("name").ifEmpty { "Channel" }, it.getString("url"), it.optString("logo"), it.optString("group"), Lib.isWeb(it)) }
+        val i = list.indexOfFirst { it.url == url }
+        if (i < 0) return "That channel is no longer in the list"
+        channel(c, list, i)
+        return ""
+    }
+
     /** The next or previous channel, asked from the TV browser showing a web channel. */
     fun zap(c: Context, d: Int) { Log.add("channel ${if (d > 0) "up" else "down"} from the web page"); tune(c, Live.step(d) ?: return) }
 
@@ -119,7 +132,7 @@ object Playback {
     }
 
     private fun address(i: Item): String? {
-        if (i.dev.isEmpty()) return i.url
+        if (i.dev.isEmpty()) return Reach.known(i.url) ?: i.url
         if (i.path.startsWith("/b/")) return Relay.address(i.dev, i.path)
         return Devices.fileUrl(i.dev, i.path)
     }
@@ -143,7 +156,49 @@ object Playback {
                 .put("url", address(i) ?: "").put("pos", time).put("software", software).put("next", Queue.following()?.title ?: "")
                 .put("subs", i.subsJson()).put("pick", i.pick).put("delay", i.delay))
         }
+        extras(i)
         main.removeCallbacks(watch); main.postDelayed(watch, 1000)
+    }
+
+    /** What a site tells about a video besides the video: its own subtitles, or the name of a pasted link. Asked for once, when it plays. */
+    private fun extras(i: Item) {
+        val page = i.page
+        if (page.isEmpty()) return
+        i.page = ""
+        Subtitles.work.execute {
+            runCatching {
+                if (page == "?") {
+                    val n = Dflix.fileName(i.url)
+                    if (n.isNotEmpty()) { Dflix.name(i.url, n); Queue.edit(i.id) { it.title = n }; main.post { if (Queue.current()?.id == i.id) peer?.post(JSONObject().put("c", "title").put("title", n)) } }
+                } else Dflix.subs(page).forEachIndexed { k, (name, url, _) ->
+                    runCatching { Subtitles.fetch(url, "vtt") }.onSuccess { addSub(i.id, Sub(name, it.path), k == 0 && i.pick.isEmpty()) }.onFailure { Log.add("subtitle $name of ${i.title.take(60)} not added: $it") }
+                }
+            }.onFailure { Log.add("dflix did not tell more about ${i.title.take(60)}: $it") }
+        }
+    }
+
+    // ---- subtitles looked for with the TV's own remote ----
+
+    private val finder = java.util.concurrent.Executors.newSingleThreadExecutor()
+
+    private fun findSubs(o: JSONObject) {
+        val i = Queue.current()?.takeIf { it.id == o.optString("id") } ?: return
+        val lang = o.optString("lang").ifEmpty { SubSearch.lang }.also { if (o.has("lang")) SubSearch.lang = it }
+        val url = if (i.dev.isEmpty()) i.url else address(i).orEmpty()
+        finder.execute {
+            val r = JSONObject().put("c", "found").put("id", i.id).put("lang", lang).put("langs", org.json.JSONArray(SubSearch.LANGS.map { org.json.JSONArray(listOf(it.first, it.second)) }))
+            runCatching { r.put("items", SubSearch.search(i.title, url, lang)) }.onFailure { Log.add("subtitle search: ${it.message}"); r.put("error", it.message ?: "The search did not work") }
+            main.post { peer?.post(r) }
+        }
+    }
+
+    private fun getSub(o: JSONObject) {
+        val id = o.optString("id")
+        finder.execute {
+            runCatching { SubSearch.get(o.getLong("file")) }
+                .onSuccess { addSub(id, Sub(o.optString("name").take(120).ifEmpty { "Added subtitles" }, it.path), true); Subtitles.clean(Queue.subFiles() + it.path); main.post { peer?.post(JSONObject().put("c", "got").put("error", "")) } }
+                .onFailure { e -> Log.add("subtitle download: ${e.message}"); main.post { peer?.post(JSONObject().put("c", "got").put("error", e.message ?: "The subtitle could not be added")) } }
+        }
     }
 
     private fun open() { runCatching { app.startActivity(Intent(app, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Log.add("player did not open: $it") } }
@@ -232,7 +287,14 @@ object Playback {
                 publish(s)
             }
             "save" -> save()
+            // The player cannot reach a link: perhaps only the router does not know the site.
+            "lost" -> {
+                val i = Queue.current()?.takeIf { it.id == o.optString("id") && it.dev.isEmpty() } ?: return
+                look.execute { val u = Reach.find(i.url) ?: return@execute; main.post { if (Queue.current()?.id == i.id) peer?.post(JSONObject().put("c", "source").put("url", u)) } }
+            }
             "restart" -> restart()
+            "subfind" -> findSubs(o)
+            "subget" -> getSub(o)
             "subchoice" -> { val id = o.optString("id"); Queue.edit(id) { it.pick = o.optString("pick"); it.delay = o.optLong("delay") } }
             "ended" -> {
                 Queue.current()?.let { val l = maxOf(length, time, 1); Positions.put(it.key, l, l); tell(it.key) }

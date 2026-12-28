@@ -73,11 +73,11 @@ fun OnlineScreen() {
     }
 }
 
-private fun JSONArray?.objs(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
+internal fun JSONArray?.objs(): List<JSONObject> = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
 private fun lsPath(u: String, fresh: Boolean = false) = "/api/ls?u=" + Uri.encode(u) + if (fresh) "&r=1" else ""
 
 private val EXT = Regex("\\.[A-Za-z0-9]{2,4}$")
-private val EP = Regex("^(.*?)[ ._-]+(S\\d{1,2}E\\d{1,3}(?:-?E\\d{1,3})?)[ ._-]*(.*)$", RegexOption.IGNORE_CASE)
+private val EP = Regex("^(.*?)[ ._-]+(S\\d{1,2}E\\d{1,4}(?:-?E\\d{1,4})?)[ ._-]*(.*)$", RegexOption.IGNORE_CASE)
 /** "The Orville (2017) - S01E01 - Old Wounds.mp4" in its folder shows as "S01E01 · Old Wounds". */
 fun episodeName(file: String): String {
     val n = file.replace(EXT, "").let { if (!it.contains(' ')) it.replace('.', ' ').replace('_', ' ') else it }
@@ -92,7 +92,12 @@ fun fileTitle(url: String): String {
     return listOf(m.groupValues[1].trim(' ', '-'), m.groupValues[2].uppercase(), m.groupValues[3].trim(' ', '-')).filter { it.isNotEmpty() }.joinToString(" · ")
 }
 
-private fun playItem(o: JSONObject, title: String) = JSONObject().put("url", o.getString("url")).put("title", title).put("subs", o.optJSONArray("subs") ?: JSONArray())
+/** "s1e2" in a file's name as "S01E02", the way details are kept; empty when it is no episode. */
+fun episodeKey(file: String): String = EP.find(file.replace(EXT, ""))?.let { m -> Regex("(\\d+)\\D+(\\d+)").find(m.groupValues[2]) }
+    ?.let { "S%02dE%02d".format(it.groupValues[1].toInt(), it.groupValues[2].toInt()) } ?: ""
+
+/** A video for the queue. Sites that are no plain folders say themselves how it is called, and where more about it is told. */
+private fun playItem(o: JSONObject) = JSONObject().put("url", o.getString("url")).put("title", o.optString("title").ifEmpty { fileTitle(o.getString("url")) }).put("subs", o.optJSONArray("subs") ?: JSONArray()).put("page", o.optString("page"))
 
 // ---- files ----
 
@@ -112,7 +117,7 @@ private fun FilesPane() {
         if (o.optString("op") == "tmdb") { Meta.clear(); if (r?.optString("error").isNullOrEmpty() && r != null) Tv.messages.tryEmit(if (r.optBoolean("tmdb")) "Posters and details are on" else "Posters and details are off") }
         tick++
     }
-    if (stack.isNotEmpty()) { Folder(stack.last(), { stack = stack + it }, { stack = stack.dropLast(1) }, ::change); return }
+    if (stack.isNotEmpty()) { Folder(stack.last(), { stack = stack + it }, { stack = stack.dropLast(1) }, { stack = stack.dropLast(1) + it }, ::change); return }
 
     val h = home
     val places by Tv.places.collectAsState()
@@ -127,13 +132,16 @@ private fun FilesPane() {
             Text("Continue watching", Modifier.padding(16.dp, 12.dp, 16.dp, 8.dp), style = MaterialTheme.typography.titleSmall)
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(going, { it.first }) { (u, p) ->
-                    Column(Modifier.width(168.dp).clip(RoundedCornerShape(8.dp)).clickable { Tv.playFiles(listOf(JSONObject().put("url", u).put("title", fileTitle(u))), "now") }) {
+                    val known = h.optJSONObject("names")?.optJSONObject(u); val name = known?.optString("title").orEmpty().ifEmpty { fileTitle(u) }
+                    Column(Modifier.width(168.dp).clip(RoundedCornerShape(8.dp)).clickable { Tv.playFiles(listOf(JSONObject().put("url", u).put("title", name)), "now") }) {
                         Box(Modifier.width(168.dp).height(80.dp).clip(RoundedCornerShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
-                            Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(36.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text("${clock(p.len - p.pos)} left", Modifier.align(Alignment.TopEnd).padding(6.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val pic = known?.optString("pic").orEmpty(); val ink = if (pic.isEmpty()) MaterialTheme.colorScheme.onSurfaceVariant else Color.White
+                            if (pic.isNotEmpty()) { Pic(pic, 300, Modifier.fillMaxSize()); Box(Modifier.fillMaxSize().background(Color(0x73000000))) }
+                            Icon(Icons.Rounded.PlayArrow, null, Modifier.align(Alignment.Center).size(36.dp), tint = ink)
+                            Text("${clock(p.len - p.pos)} left", Modifier.align(Alignment.TopEnd).padding(6.dp), style = MaterialTheme.typography.labelSmall, color = ink)
                             Progress(p, Modifier.align(Alignment.BottomStart))
                         }
-                        Text(fileTitle(u), Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(name, Modifier.padding(vertical = 4.dp), style = MaterialTheme.typography.bodySmall, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -180,7 +188,7 @@ private fun FilesPane() {
     if (adding) AddDialog("Add a file server", "Name, such as ISP files", "https://…", "Add") { n, u -> adding = false; if (u != null) change(JSONObject().put("op", "server+").put("name", n).put("url", u)) }
 }
 
-private fun stats(o: JSONObject): String {
+internal fun stats(o: JSONObject): String {
     val s = o.optJSONArray("stats") ?: return ""
     val n = s.optInt(0); val w = s.optInt(1)
     return when { n == 0 -> ""; w == 0 -> "$n video${if (n == 1) "" else "s"}"; w >= n -> "All $n watched"; else -> "$w of $n watched" }
@@ -210,7 +218,7 @@ private fun Line(icon: androidx.compose.ui.graphics.vector.ImageVector, title: S
 /** One folder of a server: its folders, then its videos, each with how much was watched. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: (JSONObject) -> kotlinx.coroutines.Job) {
+private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, instead: (String) -> Unit, change: (JSONObject) -> kotlinx.coroutines.Job) {
     val scope = rememberCoroutineScope()
     val c = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { c.getSharedPreferences("ui", 0) }
@@ -221,9 +229,11 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: 
     var q by rememberSaveable(url) { mutableStateOf("") }
     var newest by remember { mutableStateOf(prefs.getBoolean("libNewest", false)) }
     val places by Tv.places.collectAsState()
-    val meta by produceState(Meta.cached(url), url) { if (value == null) value = Meta.get(url) }
+    val tmdb by produceState(Meta.cached(url), url) { if (value == null) value = Meta.get(url) }
+    val meta = data?.optJSONObject("about") ?: tmdb
+    val site = remember(url, data) { data?.takeIf { it.optBoolean("grid") }?.let { d -> SiteList.kept.get(url)?.takeIf { !it.old && !d.optBoolean("again") } ?: SiteList(d).also { SiteList.kept.put(url, it) } } }
     LaunchedEffect(url, tick) {
-        val r = Tv.lib(lsPath(url, fresh)); fresh = false
+        val again = fresh; val r = Tv.lib(lsPath(url, fresh))?.put("again", again); fresh = false
         if (r == null) failed = "The TV did not answer" else if (r.has("error")) failed = r.getString("error") else { data = r; failed = "" }
     }
     fun act(o: JSONObject) { scope.launch { change(o).join(); tick++ } } // the list again once the TV has it
@@ -242,8 +252,8 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: 
                     IconButton({ menu = true }) { Icon(Icons.Rounded.MoreVert, "More") }
                     val vids = d.optJSONArray("items").objs().filter { !it.optBoolean("dir") }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text("Play all") }, { menu = false; Tv.playFiles(vids.map { playItem(it, fileTitle(it.getString("url"))) }, "now") }, enabled = vids.isNotEmpty())
-                        DropdownMenuItem({ Text("Add all to the queue") }, { menu = false; Tv.playFiles(vids.map { playItem(it, fileTitle(it.getString("url"))) }, "end") }, enabled = vids.isNotEmpty())
+                        DropdownMenuItem({ Text("Play all") }, { menu = false; Tv.playFiles(vids.map { playItem(it) }, "now") }, enabled = vids.isNotEmpty())
+                        DropdownMenuItem({ Text("Add all to the queue") }, { menu = false; Tv.playFiles(vids.map { playItem(it) }, "end") }, enabled = vids.isNotEmpty())
                         DropdownMenuItem({ Text("Mark all watched") }, { menu = false; act(JSONObject().put("op", "seen").put("v", true).put("urls", JSONArray(vids.map { it.getString("url") }))) }, enabled = vids.isNotEmpty())
                         DropdownMenuItem({ Text("Mark all not watched") }, { menu = false; act(JSONObject().put("op", "seen").put("v", false).put("urls", JSONArray(vids.map { it.getString("url") }))) }, enabled = vids.isNotEmpty())
                         DropdownMenuItem({ Text(if (newest) "Sort by name" else "Newest first") }, { menu = false; newest = !newest; prefs.edit().putBoolean("libNewest", newest).apply() }, leadingIcon = { Icon(Icons.AutoMirrored.Rounded.Sort, null) })
@@ -259,11 +269,19 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: 
             }
             return
         }
+        if (site != null) {
+            SiteGrid(site, open, instead) { e ->
+                val fav = e.optBoolean("fav")
+                e.put("fav", !fav); site.rows = site.rows.toList(); Tv.messages.tryEmit(if (fav) "Removed from favourites" else "Added to favourites")
+                change(JSONObject().put("op", if (fav) "fav-" else "fav+").put("url", e.getString("url")).put("title", e.getString("name")).put("kind", "dir"))
+            }
+            return
+        }
         val all = d.optJSONArray("items").objs()
         val shown = remember(d, q, newest) {
-            all.filter { matches(q, it.getString("name")) }.sortedWith(compareBy<JSONObject> { !it.optBoolean("dir") }.thenComparator { a, b ->
+            all.filter { matches(q, it.getString("name")) }.let { l -> if (d.optBoolean("sorted")) l else l.sortedWith(compareBy<JSONObject> { !it.optBoolean("dir") }.thenComparator { a, b ->
                 if (newest) b.optString("date").compareTo(a.optString("date")) else natural(a.getString("name"), b.getString("name"))
-            })
+            }) }
         }
         val videos = shown.filter { !it.optBoolean("dir") }
         if (all.size > 12) SearchField(q, "Search ${all.size} here", Modifier.hideUp().padding(horizontal = 16.dp)) { q = it }
@@ -285,10 +303,10 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: 
                         val watched = e.optBoolean("watched") || p?.done == true
                         var menu by remember { mutableStateOf(false) }
                         val from = videos.indexOf(e)
-                        fun play(at: String) = Tv.playFiles((if (at == "now") videos.drop(from).take(50) else listOf(e)).map { playItem(it, fileTitle(it.getString("url"))) }, at)
+                        fun play(at: String) = Tv.playFiles((if (at == "now") videos.drop(from).take(50) else listOf(e)).map { playItem(it) }, at)
                         Box {
                             Row(Modifier.fillMaxWidth().combinedClickable(onClick = { play("now") }, onLongClick = { menu = true }).padding(16.dp, 8.dp, 4.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                val ep = meta?.optJSONObject("episodes")?.optJSONObject(EP.find(e.getString("name").replace(EXT, ""))?.groupValues?.get(2)?.uppercase()?.take(6) ?: "")
+                                val ep = meta?.optJSONObject("episodes")?.optJSONObject(episodeKey(e.getString("name")))
                                 Box(Modifier.size(if (ep != null) 96.dp else 56.dp, if (ep != null) 54.dp else 40.dp).clip(RoundedCornerShape(6.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                                     ep?.optString("still")?.takeIf { it.isNotEmpty() }?.let { Pic(it, 300, Modifier.fillMaxSize(), ContentScale.Crop) }
                                     Icon(if (watched) Icons.Rounded.CheckCircle else Icons.Rounded.PlayArrow, if (watched) "Watched" else null, Modifier.align(Alignment.Center),
@@ -301,6 +319,7 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: 
                                     Text(listOfNotNull(
                                         p?.takeIf { !watched }?.let { "${clock(it.len - it.pos)} left" },
                                         e.optLong("size").takeIf { it > 0 }?.let { bytes(it) },
+                                        e.optString("note").takeIf { it.isNotEmpty() },
                                         e.optString("date").take(10).takeIf { it.isNotEmpty() },
                                         "subtitles".takeIf { (e.optJSONArray("subs")?.length() ?: 0) > 0 },
                                     ).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -314,7 +333,7 @@ private fun Folder(url: String, open: (String) -> Unit, up: () -> Unit, change: 
                                 DropdownMenuItem({ Text("Add to the queue") }, { menu = false; play("end") })
                                 DropdownMenuItem({ Text(if (watched) "Mark not watched" else "Mark watched") }, { menu = false; act(JSONObject().put("op", "seen").put("v", !watched).put("url", u)) })
                                 val fav = e.optBoolean("fav")
-                                DropdownMenuItem({ Text(if (fav) "Remove from favourites" else "Add to favourites") }, { menu = false; act(JSONObject().put("op", if (fav) "fav-" else "fav+").put("url", u).put("title", fileTitle(u)).put("kind", "video")) })
+                                DropdownMenuItem({ Text(if (fav) "Remove from favourites" else "Add to favourites") }, { menu = false; act(JSONObject().put("op", if (fav) "fav-" else "fav+").put("url", u).put("title", e.optString("title").ifEmpty { fileTitle(u) }).put("kind", "video")) })
                             }
                         }
                     }
@@ -550,12 +569,12 @@ private object Meta {
 }
 
 @Composable
-private fun Pic(u: String, px: Int, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
+internal fun Pic(u: String, px: Int, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
     val img by produceState(Logos.cached(u), u) { if (value == null && u.startsWith("http")) value = Logos.get(u, px) }
     img?.let { Image(it, null, modifier, contentScale = scale) }
 }
 
-private fun JSONObject.facts() = listOfNotNull(
+internal fun JSONObject.facts() = listOfNotNull(
     optString("year").takeIf { it.isNotEmpty() },
     optDouble("rating", 0.0).takeIf { it > 0 }?.let { "★ %.1f".format(it) },
     optInt("minutes").takeIf { it > 0 }?.let { "${it / 60}h ${it % 60}m".removePrefix("0h ") },

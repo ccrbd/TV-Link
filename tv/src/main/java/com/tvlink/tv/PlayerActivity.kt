@@ -56,7 +56,7 @@ class PlayerTest(val args: List<String> = emptyList(), val subs: Boolean = true,
     }
 }
 
-class Play(val id: String, val title: String, val phone: Boolean, val from: String, var url: String, var next: String, val browser: Boolean = false, val live: Boolean = false) {
+class Play(val id: String, var title: String, val phone: Boolean, val from: String, var url: String, var next: String, val browser: Boolean = false, val live: Boolean = false) {
     /** Added subtitle files (name, file on the TV), which one is shown, and how late in ms. See [Item]. */
     val subs = ArrayList<Pair<String, String>>()
     var pick = ""
@@ -107,6 +107,9 @@ class PlayerActivity : Activity() {
     private lateinit var upNext: TextView
     private lateinit var bar: ProgressBar
     private lateinit var notice: TextView
+    private lateinit var menu: PlayerMenu
+    private var menuAt = "" // which of its lists is open
+    private var found: JSONObject? = null // what the last subtitle search brought
 
     private val hide = Runnable { if (state == "playing") { panel.visibility = View.GONE; subView.lift = 0 } }
     private val applySeek = Runnable {
@@ -179,11 +182,15 @@ class PlayerActivity : Activity() {
                 }
                 recovery = Recovery(o.getBoolean("phone"), o.optBoolean("browser")); length = o.getLong("ms"); time = o.getLong("pos"); software = o.getBoolean("software")
                 paused = false; msg = ""; rate = 1f
+                found = null; menu.close()
                 show("opening")
                 if (player != null) open(time, software)
             }
             "act" -> act(o.getString("a"), o.getLong("v"))
             "say" -> say(o.getString("text"))
+            "title" -> { item?.title = o.getString("title"); refresh(); publish() }
+            "found" -> if (o.optString("id") == item?.id) { found = o; if (menu.open && menuAt == "find") findMenu() }
+            "got" -> if (menu.open && menuAt == "find") { val e = o.optString("error"); if (e.isEmpty()) { menu.close(); say("Subtitles added") } else { found = (found ?: JSONObject()).put("error", e); findMenu() } }
             "next" -> { item?.next = o.getString("title"); refresh() }
             "subadd" -> {
                 val i = item ?: return; val n = o.getInt("n"); val sel = o.getBoolean("select")
@@ -193,7 +200,7 @@ class PlayerActivity : Activity() {
                 choice(); publish()
             }
             "style" -> { styleSubs(SubStyle.from(o.getJSONObject("v"))); if (item?.pick?.startsWith("t") == true) tell("restart") }
-            "source" -> { val i = item ?: return; i.url = o.getString("url"); if (state == "waiting") { gen++; cancelRetry(); check() } }
+            "source" -> { val i = item ?: return; val u = o.getString("url"); if (u != i.url && !i.phone) recovery = Recovery(false, i.browser); i.url = u; if (state == "waiting") { gen++; cancelRetry(); check() } }
         }
     }
 
@@ -304,7 +311,11 @@ class PlayerActivity : Activity() {
 
     private fun check() {
         val g = gen; val url = item?.url ?: return
-        net.execute { val r = if (url.isEmpty()) Probe.UNREACHABLE else Probe.check(url); main.post { if (g == gen && !isDestroyed) trouble(r) } }
+        net.execute { val r = if (url.isEmpty()) Probe.UNREACHABLE else Probe.check(url); main.post {
+            if (g != gen || isDestroyed) return@post
+            if (r == Probe.UNREACHABLE && item?.phone == false && !url.startsWith("http://127.0.0.1")) tell("lost", JSONObject().put("id", item?.id))
+            trouble(r)
+        } }
     }
 
     private fun trouble(p: Probe) {
@@ -513,6 +524,8 @@ class PlayerActivity : Activity() {
         root.addView(panel, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
         root.addView(subView, FrameLayout.LayoutParams(-1, -1))
         root.addView(notice, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+        menu = PlayerMenu(this).apply { onClose = { menuAt = ""; roomForMenu(false); show(state) } }
+        root.addView(menu, FrameLayout.LayoutParams(dp(400), -1, Gravity.END))
     }
 
     private fun show(s: String) {
@@ -531,12 +544,92 @@ class PlayerActivity : Activity() {
         title.text = item?.title ?: ""
         times.text = clock(time) + if (length > 0) " / " + clock(length) else ""
         bar.progress = if (length > 0) (time * 1000 / length).toInt() else 0
-        upNext.text = item?.next?.takeIf { it.isNotEmpty() }?.let { "Next: $it" } ?: ""
+        upNext.text = listOfNotNull(item?.next?.takeIf { it.isNotEmpty() }?.let { "Next: $it" }, "▼ Subtitles and more".takeIf { item?.live != true }).joinToString("      ")
     }
 
     private fun clock(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 
+    // ---- the menu for the TV's own remote ----
+
+    private fun mainMenu() {
+        val i = item ?: return
+        menuAt = "main"
+        fun names(k: String) = lastTracks.optJSONObject(k)?.let { t -> val a = t.optJSONArray("all") ?: JSONArray(); (0 until a.length()).map { a.getJSONObject(it) }.firstOrNull { it.optInt("id") == t.optInt("now") } }
+        val sub = if (i.pick == "off") null else names("subs")?.takeIf { it.optInt("id") >= 0 }
+        val l = arrayListOf(PlayerMenu.Row("Subtitles", sub?.optString("name") ?: "Off") { subMenu() })
+        if ((lastTracks.optJSONObject("audio")?.optJSONArray("all")?.length() ?: 0) > 2) l.add(PlayerMenu.Row("Sound", names("audio")?.optString("name") ?: "") { audioMenu() })
+        if (!i.live) {
+            if (i.next.isNotEmpty()) l.add(PlayerMenu.Row("Next video", i.next) { menu.close(); act("next", 0) })
+            l.add(PlayerMenu.Row("Play from the start") { menu.close(); act("seek", 0) })
+            l.add(PlayerMenu.Row("Previous video") { menu.close(); tell("step", JSONObject().put("d", -1)) })
+        }
+        l.add(PlayerMenu.Row("Stop") { act("stop", 0) })
+        menu.show(i.title, l); roomForMenu(true)
+    }
+
+    /** Added subtitles move aside, so a change of their time can be seen beside the menu. */
+    private fun roomForMenu(on: Boolean) { subView.layoutParams = (subView.layoutParams as FrameLayout.LayoutParams).apply { rightMargin = if (on) dp(400) else 0 } }
+
+    private fun audioMenu() {
+        menuAt = "audio"
+        val t = lastTracks.optJSONObject("audio"); val a = t?.optJSONArray("all") ?: JSONArray()
+        menu.show("Sound", (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optInt("id") >= 0 }
+            .map { x -> PlayerMenu.Row(x.optString("name"), on = x.optInt("id") == t!!.optInt("now")) { act("audio", x.optLong("id")); menu.close() } }) { mainMenu() }
+    }
+
+    private fun subMenu() {
+        val i = item ?: return
+        menuAt = "subs"
+        val t = lastTracks.optJSONObject("subs"); val a = t?.optJSONArray("all") ?: JSONArray()
+        val all = (0 until a.length()).map { a.getJSONObject(it) }.filter { it.optInt("id") >= 0 }
+        val now = if (i.pick == "off") -1 else t?.optInt("now", -1) ?: -1
+        val l = arrayListOf(PlayerMenu.Row("Off", on = now < 0) { act("sub", -1); menu.close() })
+        all.forEach { x -> l.add(PlayerMenu.Row(x.optString("name"), on = x.optInt("id") == now) { act("sub", x.optLong("id")); menu.close() }) }
+        if (!i.live) l.add(PlayerMenu.Row("Search online…", "OpenSubtitles") { findMenu(true) })
+        if (now >= 0) {
+            val d = i.delay; val s = if (d == 0L) "On time" else "%.1f seconds %s".format(kotlin.math.abs(d) / 1000.0, if (d > 0) "later" else "earlier")
+            l.add(PlayerMenu.Row("Show earlier", s) { act("subdelay", i.delay - 500); subMenu() })
+            l.add(PlayerMenu.Row("Show later", s) { act("subdelay", i.delay + 500); subMenu() })
+        }
+        menu.show("Subtitles", l) { mainMenu() }; roomForMenu(true)
+    }
+
+    /** What OpenSubtitles has for this video. [look] asks again, in [lang] when given. */
+    private fun findMenu(look: Boolean = false, lang: String = "") {
+        val i = item ?: return
+        menuAt = "find"
+        if (look && (found == null || found!!.has("error") || lang.isNotEmpty())) {
+            found = null
+            tell("subfind", JSONObject().put("id", i.id).apply { if (lang.isNotEmpty()) put("lang", lang) })
+        }
+        val f = found ?: return menu.show("Subtitles online", listOf(PlayerMenu.Row("", "Searching…"))) { subMenu() }
+        val langs = f.optJSONArray("langs") ?: JSONArray(); val now = f.optString("lang")
+        val pairs = (0 until langs.length()).map { langs.getJSONArray(it).let { p -> p.getString(0) to p.getString(1) } }
+        val l = ArrayList<PlayerMenu.Row>()
+        l.add(PlayerMenu.Row("Language", pairs.firstOrNull { it.first == now }?.second ?: now) {
+            menuAt = "lang"
+            menu.show("Language", pairs.map { (c, n) -> PlayerMenu.Row(n, on = c == now) { findMenu(true, c) } }) { findMenu() }
+        })
+        f.optString("error").takeIf { it.isNotEmpty() }?.let { l.add(PlayerMenu.Row("", it)) }
+        val a = f.optJSONArray("items") ?: JSONArray()
+        if (a.length() == 0 && !f.has("error")) l.add(PlayerMenu.Row("", "Nothing found in this language"))
+        for (k in 0 until a.length()) {
+            val x = a.getJSONObject(k)
+            val about = listOfNotNull("made for this file".takeIf { x.optBoolean("exact") }, "${x.optInt("downloads")} downloads", "with sounds described".takeIf { x.optBoolean("hearing") }, "translated by a machine".takeIf { x.optBoolean("machine") })
+            l.add(PlayerMenu.Row(x.optString("name"), about.joinToString(" · ")) {
+                tell("subget", JSONObject().put("id", i.id).put("file", x.getLong("file")).put("name", (pairs.firstOrNull { it.first == now }?.second ?: now) + " · " + x.optString("name")))
+                f.remove("error"); menu.show("Subtitles online", listOf(PlayerMenu.Row("", "Downloading…"))) { findMenu() }
+            })
+        }
+        menu.show("Subtitles online", l, if (a.length() > 0 && !f.has("error")) 1 else 0) { subMenu() }
+    }
+
     // ---- the TV's own remote ----
+
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        if (menu.open && menu.key(e)) return true
+        return super.dispatchKeyEvent(e)
+    }
 
     override fun onKeyDown(k: Int, e: KeyEvent): Boolean {
         repeats = e.repeatCount
@@ -550,8 +643,11 @@ class PlayerActivity : Activity() {
             KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_CHANNEL_DOWN -> if (repeats == 0) act("prev", 0)
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> act("skip", -jump)
             KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> act("skip", jump)
-            // Live TV: up and down change the channel.
-            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (item?.live == true) { if (repeats == 0) tell("step", JSONObject().put("d", if (k == KeyEvent.KEYCODE_DPAD_UP) 1 else -1)) } else show(state)
+            KeyEvent.KEYCODE_MENU -> if (repeats == 0) mainMenu()
+            KeyEvent.KEYCODE_CAPTIONS -> if (repeats == 0) subMenu()
+            // Live TV: up and down change the channel. Otherwise down opens the menu and up shows the time.
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> if (item?.live == true) { if (repeats == 0) tell("step", JSONObject().put("d", if (k == KeyEvent.KEYCODE_DPAD_UP) 1 else -1)) }
+                else if (k == KeyEvent.KEYCODE_DPAD_DOWN) { if (repeats == 0) mainMenu() } else show(state)
             else -> return super.onKeyDown(k, e)
         }
         return true

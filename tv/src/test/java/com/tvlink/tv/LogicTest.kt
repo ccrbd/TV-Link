@@ -18,6 +18,10 @@ class LogicTest {
         Queue.add(listOf(item("c")), "end"); Queue.add(listOf(item("d")), "next"); assertEquals("adbc", order()); assertEquals("a", cur)
         Queue.add(listOf(item("e")), "now"); assertEquals("aedbc", order()); assertEquals("e", cur)
     }
+    @Test fun anotherChoiceOnTheTvDropsTheEpisodesThatCameAlong() {
+        Queue.add(listOf(item("a"), item("b"), item("c")).onEach { it.along = it.id != "a" }, "now"); Queue.add(listOf(item("x")), "end"); Queue.step(1)
+        Queue.dropAlong(); assertEquals("abx", order()); assertEquals("b", cur)
+    }
     @Test fun stepsStopAtBothEnds() {
         Queue.add(listOf(item("a"), item("b")), "now")
         assertFalse(Queue.step(-1)); assertTrue(Queue.step(1)); assertFalse(Queue.step(1)); assertEquals("b", cur)
@@ -108,5 +112,46 @@ class LogicTest {
         // Two lines at the same time are both shown
         val two = SubText.parse("1\n00:00:01,000 --> 00:00:05,000\nA\n\n2\n00:00:02,000 --> 00:00:03,000\nB\n", "srt")
         assertEquals("A\nB", SubText.at(two, 2500))
+    }
+
+    // ---- links the router cannot find ----
+    @Test fun dnsAnswersAndHosts() {
+        assertEquals("10.1.2.3", Reach.answer("""{"Answer":[{"type":5,"data":"x.y."},{"type":1,"data":"10.1.2.3"}]}"""))
+        assertNull(Reach.answer("""{"Status":3}""")); assertNull(Reach.answer("""{"Answer":[{"type":1,"data":"127.0.0.1"}]}"""))
+        assertEquals("films.example", Reach.host("https://Films.example/a/b.mkv")); assertNull(Reach.host("http://10.0.0.5/a.mkv")); assertNull(Reach.host("rtsp:nothing"))
+    }
+    @Test fun piecesOfAStreamAreFoundNextToIt() {
+        val b = "https://films.example/live/a.m3u8?x=1"
+        assertEquals(b, Reach.wanted(b, "x.m3u8", null)); assertEquals("https://films.example/live/seg%201.ts?t=2", Reach.wanted(b, "seg 1.ts", "t=2"))
+    }
+    @Test fun answersAreRead() {
+        val i = "HTTP/1.1 206 Partial\r\nContent-Length: 5\r\nX: a:b\r\n\r\nhello".byteInputStream()
+        val (code, h) = Reach.head(i); assertEquals(206, code); assertEquals("5", h["content-length"]); assertEquals("a:b", h["x"]); assertEquals("hello", i.readBytes().toString(Charsets.UTF_8))
+        assertEquals("hello world", Reach.Chunks("5\r\nhello\r\n6;x=1\r\n world\r\n0\r\n\r\n".byteInputStream()).readBytes().toString(Charsets.UTF_8))
+        assertThrows(java.io.IOException::class.java) { Reach.Chunks("5\r\nhel".byteInputStream()).readBytes() }
+    }
+    // ---- dflix ----
+    @Test fun pageDataIsRead() {
+        val html = "<script>self.__next_f.push([1,\"a:{\\\"initial\\\":[{\\\"id\\\":7,\\\"title\\\":\\\"A \\\\\\\"B\\\\\\\" \\u0026 C\\\"}],\"])</script><p>x</p><script>self.__next_f.push([1,\"\\\"hasMoreInitial\\\":true}\\n\"])</script>"
+        val t = Dflix.data(html)
+        val a = Dflix.after(t, "\"initial\":") as org.json.JSONArray
+        assertEquals("A \"B\" & C", a.getJSONObject(0).getString("title")); assertEquals(true, Dflix.after(t, "\"hasMoreInitial\":")); assertNull(Dflix.after(t, "\"none\":"))
+    }
+    @Test fun oneAddressForOnePage() {
+        fun u(s: String) = Dflix.Address.of(s).url()
+        assertEquals("https://dflix.live/movies?order=desc&sort=added", u("https://dflix.live/")); assertEquals(u("https://dflix.live"), u("https://dflix.live/movies/"))
+        assertEquals("https://dflix.live/title/12", u("https://dflix.live/watch/12?e=99")); assertEquals("https://dflix.live/title/12?s=2", u("https://dflix.live/title/12?s=2/"))
+        assertEquals("https://dflix.live/tv?genre=War%20%26%20Politics&order=desc&sort=rating", u("https://dflix.live/tv?sort=rating&order=desc&genre=War%20%26%20Politics"))
+        assertTrue(Dflix.owns("https://dflix.live/tv")); assertFalse(Dflix.owns("https://dflix.live/api/stream/5.mkv")); assertFalse(Dflix.owns("https://other.example/tv")); assertTrue(Dflix.isFile("https://dflix.live/api/stream/5.mkv"))
+        assertEquals("Mission X (2011)", Dflix.tidy("Mission X (2011) [imdb-tt1] [WEBDL-1080p] [AAC 5.1] [x264] -Radarr.mkv"))
+    }
+    // ---- names ----
+    @Test fun episodesAreNamedAndSorted() {
+        assertEquals("S01E01 · Old Wounds", Lib.episodeName("The Orville (2017) - S01E01 - Old Wounds.mp4")); assertEquals("S01E1071", Lib.episodeKey("One Piece - S01E1071 - X.mkv")); assertEquals("S02E05", Lib.episodeKey("a.show.s2e5.720p.mkv")); assertEquals("", Lib.episodeKey("Film 2011.mkv"))
+        assertEquals(listOf("Episode 2", "episode 10", "Episode 010b"), listOf("Episode 010b", "episode 10", "Episode 2").sortedWith(Lib::natural))
+    }
+    @Test fun titlesAreGuessedForTheSubtitleSearch() {
+        assertEquals(Guess("Ahsoka", 1, 1, null), SubSearch.guess("Ahsoka (2023) · S01E01 · Part One: Master")); assertEquals(Guess("Frozen", null, null, 2013), SubSearch.guess("Frozen (2013)")); assertEquals(Guess("The Film", null, null, 2011), SubSearch.guess("The.Film.2011.720p.BrRip.mkv"))
+        assertEquals("%016x".format(200_000L), SubSearch.movieHash(200_000, ByteArray(65_536), ByteArray(65_536))); assertNull(SubSearch.movieHash(1000, ByteArray(1), ByteArray(1)))
     }
 }

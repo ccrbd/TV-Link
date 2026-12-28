@@ -81,6 +81,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
             return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, "text/html; charset=utf-8", Content.text(c, "index.html") ?: "")
         if (s.uri.startsWith("/b/")) return relay(s)
         if (s.uri.startsWith("/r/")) return phoneRelay(s)
+        if (s.uri.startsWith("/w/")) return if (loopback(s.remoteIpAddress)) Reach.serve(s) else json(NanoHTTPD.Response.Status.FORBIDDEN, JSONObject().put("error", "not allowed"))
         if (s.uri == "/api/hello") return json(JSONObject().put("app", "tvlink").put("id", Devices.tvId).put("name", Build.MODEL).put("version", BuildConfig.VERSION_NAME))
         if (s.uri == "/api/pair" && s.method == NanoHTTPD.Method.POST) {
             val b = body(s)
@@ -254,15 +255,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
             }
             "webclose" -> WebActivity.close(c)
             "live" -> {
-                // The channels of one list (and group) around the chosen one, so up and down go through them.
-                val all = Lib.channels(o.optString("l"), false).optJSONArray("channels") ?: return "That list is not on the TV"
-                val g = o.optString("group")
-                // Channels that did not work when last tried are skipped, unless one is chosen.
-                val list = (0 until all.length()).map { all.getJSONObject(it) }.filter { (g.isEmpty() || it.optString("group") == g) && (!it.optBoolean("dead") || it.optString("url") == o.optString("url")) }
-                    .map { Live.Ch(it.optString("name").ifEmpty { "Channel" }, it.getString("url"), it.optString("logo"), it.optString("group"), Lib.isWeb(it)) }
-                val i = list.indexOfFirst { it.url == o.optString("url") }
-                if (i < 0) return "That channel is no longer in the list"
-                Playback.channel(c, list, i)
+                return Playback.live(c, o.optString("l"), o.optString("group"), o.optString("url"))
             }
             "screen" -> return ScreenView.ask(c)
             "subtext" -> {
@@ -319,14 +312,14 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
         if (given != null && given.length() > 0) {
             Subtitles.work.execute {
                 for (k in 0 until minOf(given.length(), 8)) {
-                    val g = given.getJSONObject(k)
+                    val g = given.optJSONObject(k) ?: continue
                     val src = if (g.has("b64")) "" else source(g, d) ?: continue
                     runCatching { if (g.has("b64")) Subtitles.save(bytes(g), Subtitles.kind(g.optString("ext"), "")) else Subtitles.fetch(src, Subtitles.kind(g.optString("ext"), g.optString("path"))) }
                         .onSuccess { Playback.addSub(i.id, Sub(g.optString("name").take(120).ifEmpty { "Subtitles" }, it.path), k == 0 && i.pick.isEmpty()) }
                         .onFailure { Log.add("subtitle next to ${i.title.take(60)} not added: $it") }
                 }
             }
-        } else if (i.url.isNotEmpty()) {
+        } else if (i.url.isNotEmpty() && i.page.isEmpty()) {
             Subtitles.work.execute {
                 for ((u, kind) in Subtitles.besides(i.url)) {
                     val f = runCatching { Subtitles.fetch(u, kind, quiet = true) }.getOrNull() ?: continue
@@ -351,7 +344,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
             return Item(Queue.newId(), "${d.id}$path", title, o.optLong("ms"), "", d.id, path, d.name)
         }
         require(url.length < 8000 && Uri.parse(url).scheme?.lowercase() in setOf("http", "https", "rtsp", "rtmp")) { "Only web addresses can be played" }
-        return Item(Queue.newId(), url, title.ifEmpty { Uri.parse(url).lastPathSegment?.take(300) ?: url.take(100) }, o.optLong("ms"), url, "", "", d.name)
+        return Lib.item(url, title, o.optString("page"), o.optLong("ms"), d.name)
     }
 
     private fun key(k: String): String {

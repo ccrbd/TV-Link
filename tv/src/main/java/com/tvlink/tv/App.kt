@@ -30,10 +30,12 @@ class App : Application() {
         Devices.init(this)
         Queue.init(File(filesDir, "queue.json"))
         Positions.init(File(filesDir, "positions.json"))
+        Dflix.init(this)
         Lib.init(this)
         Tmdb.init(this)
         Content.start(this)
         Subtitles.init(this)
+        SubSearch.init(this)
         dropTailscale()
         Subtitles.work.execute { Subtitles.clean(Queue.subFiles()) }
     }

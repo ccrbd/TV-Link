@@ -49,7 +49,7 @@ object Lib {
             val f = file!!
             if (!f.exists()) {
                 // The ISP's file server the owner uses; more can be added from the phone.
-                servers.add(Place("ISP files", "https://fs.plus.net.bd/")); save(); return@runCatching
+                servers.add(Place("dflix", Dflix.ROOT)); servers.add(Place("ISP files", "https://fs.plus.net.bd/")); builtinAdded.add(Dflix.ROOT); save(); return@runCatching
             }
             val o = JSONObject(f.readText())
             fun places(k: String, to: MutableList<Place>) = o.optJSONArray(k)?.objects()?.forEach { to.add(Place(it.getString("name"), it.getString("url"))) }
@@ -63,6 +63,8 @@ object Lib {
             o.optJSONArray("builtinAdded")?.let { a -> for (i in 0 until a.length()) builtinAdded.add(a.getString(i)) }
             builtinVer = o.optInt("builtinVer")
             o.optJSONObject("folders")?.let { f2 -> f2.keys().forEach { k -> f2.getJSONArray(k).let { folders[k] = intArrayOf(it.getInt(0), it.getInt(1)) } } }
+            // dflix came with version 1.10: added once, and it stays away when it was removed.
+            if (builtinAdded.add(Dflix.ROOT)) { servers.removeAll { it.url == Dflix.ROOT }; servers.add(0, Place("dflix", Dflix.ROOT)); save() }
         }.onFailure { Log.add("library could not be read: $it") }
         builtins()
     }
@@ -109,7 +111,7 @@ object Lib {
         .put("mine", mine.size)
         .put("favs", JSONArray(favs.values.map { JSONObject(it.toString()).put("stats", folders[it.getString("url")]?.let { s -> JSONArray().put(s[0]).put(s[1]) }) }))
         .put("recent", JSONArray(recent.map { p -> p.json().put("stats", folders[p.url]?.let { s -> JSONArray().put(s[0]).put(s[1]) }) }))
-        .put("recentCh", JSONArray(recentCh))
+        .put("recentCh", JSONArray(recentCh)).put("names", Dflix.names())
 
     // ---- changes from the phone ----
 
@@ -155,7 +157,7 @@ object Lib {
         val was = url in watched
         if (v) { watched.remove(url); watched.add(url); while (watched.size > MAX_WATCHED) watched.remove(watched.first()) } else watched.remove(url)
         if (!v) { Positions.put(url, 0, 0); ControlServer.broadcast(JSONObject().put("t", "position").put("key", url).put("v", JSONArray().put(0).put(0).put(System.currentTimeMillis()))) }
-        if (was != v) folders[parent(url)]?.let { it[1] = (it[1] + if (v) 1 else -1).coerceIn(0, it[0]) }
+        if (was != v) for (f in Dflix.known(url)?.lists ?: listOf(parent(url))) folders[f]?.let { it[1] = (it[1] + if (v) 1 else -1).coerceIn(0, it[0]) }
     }
 
     /** From the player: a video watched to its end is marked watched. (Later, so no lock is held while waiting for another.) */
@@ -166,6 +168,16 @@ object Lib {
 
     fun parent(url: String) = url.trimEnd('/').substringBeforeLast('/') + "/"
 
+    /** A video on the web to put in the queue. One of dflix gets its proper name, and its subtitles when it starts. */
+    fun item(url: String, title: String, page: String, ms: Long, from: String): Item {
+        val k = Dflix.known(url); val site = Dflix.isFile(url)
+        val name = k?.title ?: title.ifEmpty { name(url).ifEmpty { url.take(100) } }
+        if (k != null) Dflix.keep(url)
+        return Item(Queue.newId(), url, name.take(300), ms, url, "", "", from).apply {
+            if (site) this.page = k?.page?.ifEmpty { null } ?: page.takeIf { it.startsWith(Dflix.ROOT + "watch/") && it.length < 200 } ?: "?"
+        }
+    }
+
     // ---- folders on a file server ----
 
     /**
@@ -173,10 +185,15 @@ object Lib {
      * Each video says whether it was watched, and which subtitle files next to it belong to it.
      */
     fun list(url: String, fresh: Boolean): JSONObject {
+        if (Dflix.owns(url)) return site(url, fresh)
         val dir = web(url)?.let { if (it.endsWith("/")) it else "$it/" } ?: return JSONObject().put("error", "That is not a web address")
         val now = System.currentTimeMillis()
         val got = synchronized(this) { cache[dir]?.takeIf { !fresh && now - it.first < 10 * 60_000 }?.second }
-        val entries = got ?: runCatching { parse(dir, fetch(dir, 4_000_000)) }.getOrElse { return JSONObject().put("error", "The server did not answer: ${it.message ?: it}") }
+        val entries = got ?: runCatching { parse(dir, fetch(dir, 4_000_000)) }.getOrElse {
+            Log.add("$dir: $it")
+            val off = it is java.net.SocketTimeoutException || it is java.net.ConnectException || it is java.net.UnknownHostException || it is java.net.NoRouteToHostException
+            return JSONObject().put("error", if (off) "The server did not answer. It may be off just now, or work only on its own network." else "The server did not answer: ${it.message ?: it}")
+        }
         synchronized(this) {
             if (got == null) cache[dir] = now to entries
             val videos = entries.filter { !it.optBoolean("dir") && it.optString("ext") in VIDEO }
@@ -200,6 +217,64 @@ object Lib {
             val server = servers.firstOrNull { dir.startsWith(it.url) }
             return JSONObject().put("url", dir).put("title", if (server?.url == dir) server.name else title(dir)).put("fav", dir in favs)
                 .put("parent", if (server == null || server.url == dir) "" else parent(dir)).put("items", out)
+        }
+    }
+
+    private val EXT = Regex("\\.[A-Za-z0-9]{2,4}$")
+    private val EP = Regex("^(.*?)[ ._-]+(S\\d{1,2}E\\d{1,4}(?:-?E\\d{1,4})?)[ ._-]*(.*)$", RegexOption.IGNORE_CASE)
+    private fun plainName(f: String) = f.replace(EXT, "").let { if (!it.contains(' ')) it.replace('.', ' ').replace('_', ' ') else it }
+    /** "The Orville (2017) - S01E01 - Old Wounds.mp4" in its folder shows as "S01E01 · Old Wounds". */
+    fun episodeName(f: String): String {
+        val n = plainName(f); val m = EP.find(n) ?: return n
+        val rest = m.groupValues[3].trim(' ', '-', '.')
+        return m.groupValues[2].uppercase() + if (rest.isEmpty()) "" else " · $rest"
+    }
+    /** A whole name, for lists outside the folder: "The Orville (2017) · S01E01 · Old Wounds". */
+    fun fileTitle(url: String): String {
+        Dflix.known(url)?.let { return it.title }
+        val n = plainName(name(url)); val m = EP.find(n) ?: return n
+        return listOf(m.groupValues[1].trim(' ', '-'), m.groupValues[2].uppercase(), m.groupValues[3].trim(' ', '-')).filter { it.isNotEmpty() }.joinToString(" · ")
+    }
+    /** "s1e2" in a file's name as "S01E02", the way details are kept; empty when it is no episode. */
+    fun episodeKey(f: String): String = EP.find(plainName(f))?.let { m -> Regex("(\\d+)\\D+(\\d+)").find(m.groupValues[2]) }?.let { "S%02dE%02d".format(it.groupValues[1].toInt(), it.groupValues[2].toInt()) } ?: ""
+
+    /** "Episode 2" before "Episode 10". */
+    fun natural(a: String, b: String): Int {
+        var i = 0; var j = 0
+        while (i < a.length && j < b.length) {
+            if (a[i].isDigit() && b[j].isDigit()) {
+                var x = i; while (x < a.length && a[x].isDigit()) x++
+                var y = j; while (y < b.length && b[y].isDigit()) y++
+                val p = a.substring(i, x).trimStart('0'); val q = b.substring(j, y).trimStart('0')
+                val c = if (p.length != q.length) p.length - q.length else p.compareTo(q)
+                if (c != 0) return c
+                i = x; j = y
+            } else {
+                val c = a[i].lowercaseChar().compareTo(b[j].lowercaseChar()); if (c != 0) return c
+                i++; j++
+            }
+        }
+        return (a.length - i) - (b.length - j)
+    }
+
+    /** A page of dflix, with what was watched and the favourites added. */
+    private fun site(url: String, fresh: Boolean): JSONObject {
+        val page = runCatching { Dflix.page(url, fresh) }.getOrElse { return JSONObject().put("error", if (it is java.io.IOException) "dflix did not answer. It works only on its own internet provider's network." else it.message ?: "$it") }
+        synchronized(this) {
+            val here = page.getString("url"); val d = JSONObject(page.toString()); val items = d.getJSONArray("items")
+            fun count(at: String, files: JSONArray) { folders[at] = intArrayOf(files.length(), (0 until files.length()).count { files.getString(it) in watched }) }
+            (d.remove("files") as? JSONArray)?.let { f ->
+                count(here, f)
+                recent.removeAll { it.url == here }; recent.add(0, Place(d.getString("title"), here)); while (recent.size > 12) recent.removeAt(recent.size - 1)
+            }
+            for (x in items.objects()) {
+                val u = x.getString("url")
+                if (x.optBoolean("dir")) { (x.remove("files") as? JSONArray)?.let { count(u, it) }; folders[u]?.let { x.put("stats", JSONArray().put(it[0]).put(it[1])) } }
+                else x.put("watched", u in watched)
+                x.put("fav", u in favs)
+            }
+            save()
+            return d.put("fav", here in favs)
         }
     }
 
@@ -283,27 +358,16 @@ object Lib {
         return (v * m).toLong()
     }
 
-    /** Text from the web, following redirects (also from http to https), at most [max] bytes. */
+    /** Text from the web, following redirects (also from http to https), at most [max] letters. */
     fun fetch(url: String, max: Int): String {
-        var u = url
-        repeat(6) {
-            val con = (URL(u).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10_000; readTimeout = 20_000; instanceFollowRedirects = false
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 9) TV Link")
-            }
-            try {
-                val code = con.responseCode
-                if (code in 300..399) { u = URL(URL(u), con.getHeaderField("Location") ?: error("moved, but not said where")).toString(); return@repeat }
-                if (code !in 200..299) error("HTTP $code")
-                // Read straight into text, without extra copies: this TV has little memory.
-                return con.inputStream.bufferedReader(Charsets.UTF_8).use { r ->
-                    val sb = StringBuilder(); val buf = CharArray(16384)
-                    while (true) { val n = r.read(buf); if (n < 0) break; sb.append(buf, 0, n); if (sb.length > max) error("too big") }
-                    sb.toString()
-                }
-            } finally { con.disconnect() }
+        val r = Reach.open(url)
+        // Read straight into text, without extra copies: this TV has little memory.
+        r.body.use { b ->
+            if (r.code !in 200..299) error("HTTP ${r.code}")
+            val i = b.reader(Charsets.UTF_8); val sb = StringBuilder(); val buf = CharArray(16384)
+            while (true) { val n = i.read(buf); if (n < 0) break; sb.append(buf, 0, n); if (sb.length > max) error("too big") }
+            return sb.toString()
         }
-        error("too many redirects")
     }
 
     // ---- live TV ----

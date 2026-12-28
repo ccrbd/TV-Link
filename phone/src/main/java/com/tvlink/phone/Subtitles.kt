@@ -29,10 +29,10 @@ private val TAGS = Regex("(?i)\\b(2160p|1080p|720p|576p|480p|360p|4k|uhd|x26[45]
 fun guess(raw: String): Guess {
     var t = raw.trim()
     t.substringAfterLast('.', "").lowercase().let { if (it in setOf("mkv", "mp4", "avi", "mov", "webm", "m4v", "ts", "wmv", "flv", "mpg", "mpeg")) t = t.substringBeforeLast('.') }
-    t = t.replace(Regex("[._]+"), " ").replace(Regex("[\\[\\](){}]"), " ").replace(Regex("\\s+"), " ").trim()
+    t = t.replace(Regex("[._]+"), " ").replace(Regex("[\\[\\](){}·]"), " ").replace(Regex("\\s+"), " ").trim()
     var cut = t.length
     var season: Int? = null; var episode: Int? = null; var year: Int? = null
-    val ep = Regex("(?i)\\bs(\\d{1,2}) ?e(\\d{1,3})\\b").find(t) ?: Regex("(?i)\\b(\\d{1,2})x(\\d{2})\\b").find(t)
+    val ep = Regex("(?i)\\bs(\\d{1,2}) ?e(\\d{1,4})\\b").find(t) ?: Regex("(?i)\\b(\\d{1,2})x(\\d{2})\\b").find(t)
     if (ep != null) { season = ep.groupValues[1].toInt(); episode = ep.groupValues[2].toInt(); cut = minOf(cut, ep.range.first) }
     else Regex("(?i)\\bseason ?(\\d{1,2})\\b").find(t)?.let { season = it.groupValues[1].toInt(); cut = minOf(cut, it.range.first) }
     Regex("\\b(19[2-9]\\d|20[0-4]\\d)\\b").findAll(t).firstOrNull { it.range.first > 0 }?.let { year = it.value.toInt(); cut = minOf(cut, it.range.first) }
