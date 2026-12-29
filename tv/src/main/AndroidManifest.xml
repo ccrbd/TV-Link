@@ -45,6 +45,10 @@
         <activity android:name=".ScreenAskActivity" android:exported="false" android:excludeFromRecents="true"
             android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
+        <activity android:name=".KeyboardActivity" android:exported="false" android:excludeFromRecents="true" android:launchMode="singleTask"
+            android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation" />
+
         <activity android:name=".WebActivity" android:exported="false" android:launchMode="singleTask"
             android:process=":web" android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:hardwareAccelerated="true" />

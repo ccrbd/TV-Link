@@ -53,7 +53,7 @@ class Place(val pos: Long, val len: Long, val at: Long) {
     val part get() = if (len > 0) (pos.toFloat() / len).coerceIn(0f, 1f) else 0f
 }
 data class TvInfo(val version: String = "", val keyboard: Boolean = true, val screen: Boolean = false, val volume: Int = 0, val volumeMax: Int = 100, val muted: Boolean = false,
-                  val touch: Boolean = false, val style: SubStyle? = null, val fonts: List<String> = emptyList())
+                  val touch: Boolean = false, val style: SubStyle? = null, val fonts: List<String> = emptyList(), val choose: Boolean = false)
 /** How subtitles look on the TV. Null on a TV app too old to change it. */
 data class SubStyle(val size: Int = 100, val color: Int = 0xFFFFFF, val font: String = "", val bold: Boolean = false, val outline: Int = 4, val box: Boolean = false, val margin: Int = 0) {
     fun json(): JSONObject = JSONObject().put("size", size).put("color", color).put("font", font).put("bold", bold).put("outline", outline).put("box", box).put("margin", margin)
@@ -358,7 +358,7 @@ object Tv {
                     if (f.exists()) { val t = runCatching { f.readText() }.getOrDefault(""); f.delete(); if (t.isNotEmpty()) ws?.send(JSONObject().put("t", "log").put("text", t.take(6000)).toString()) }
                 }
                 info.value = TvInfo(m.optString("version"), m.optBoolean("keyboard"), m.optBoolean("screen"), m.optInt("volume"), m.optInt("volumeMax", 100), m.optBoolean("muted"), m.optBoolean("touch"),
-                    SubStyle.of(m.optJSONObject("subStyle")), m.optJSONArray("fonts")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList())
+                    SubStyle.of(m.optJSONObject("subStyle")), m.optJSONArray("fonts")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(), m.optBoolean("choose"))
                 show.value = m.optJSONObject("show")?.let { o -> ShowState(o.optBoolean("on"), o.optInt("index"), o.optInt("count"), o.optBoolean("paused"), o.optInt("secs", 6),
                     o.optString("song"), o.optInt("songs"), o.optBoolean("musicOn"), o.optString("mode") == "music", o.optString("artist"),
                     o.optString("songPath").substringAfterLast('/').toLongOrNull() ?: 0, o.optInt("songIndex"), o.optString("next"),
@@ -492,7 +492,7 @@ object Tv {
     }
     /** Asks the TV to look for a soft update now (web page, channel lists); it also looks once a day by itself. */
     fun background(f: suspend () -> Unit) { scope.launch { f() } }
-    /** Opens the TV's page for choosing a keyboard. */
+    /** Makes the TV choose TV Link's keyboard again, for the arrows and typing. */
     fun chooseKeyboard() = send("keyboard")
     fun checkUpdates() {
         notes.tryEmit(Note("Checking for updates…"))

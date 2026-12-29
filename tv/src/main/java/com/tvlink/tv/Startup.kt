@@ -82,17 +82,22 @@ object Chosen {
 
     /** For the log at each start. */
     fun note(c: Context) {
-        val id = id(c)
-        if (!id.startsWith("${c.packageName}/")) Log.add("our keyboard is not selected; selected: ${id.ifEmpty { "none" }}")
+        if (ours(c)) return
+        val there = runCatching { c.getSystemService(InputMethodManager::class.java).enabledInputMethodList.any { it.packageName == c.packageName } }.getOrDefault(false)
+        Log.add("our keyboard is not selected; selected: ${id(c).ifEmpty { "none" }}" + if (there) "" else "; ours is switched off too")
     }
 
-    /** The TV maker removed Android's own keyboard page but has one of its own. */
-    fun open(c: Context) {
-        val tries = listOf(
-            Intent().setClassName("com.cvte.settings", "com.cvte.settings.InputMethodLanguageActivity"),
-            Intent().setClassName("com.cvte.settings", "com.cvte.settings.Settings\$GeneralSettings"),
-            Intent(Settings.ACTION_INPUT_METHOD_SETTINGS),
-        )
-        if (tries.none { runCatching { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }) c.getSystemService(InputMethodManager::class.java).showInputMethodPicker()
+    fun ours(c: Context) = id(c).startsWith("${c.packageName}/")
+
+    /** Chooses our keyboard, by touch where this TV allows that. */
+    fun turnOn(c: Context) { c.startActivity(Intent(c, KeyboardActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+
+    /**
+     * The settings page with "Input Method", for when Android's own window does not have our keyboard.
+     * Not InputMethodLanguageActivity: that one is the languages of Android's keyboard, and opening it selects that keyboard.
+     */
+    fun settings(c: Context) {
+        val tries = listOf(Intent().setClassName("com.cvte.settings", "com.cvte.settings.Settings\$GeneralSettings"), Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        if (tries.none { runCatching { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess }) Log.add("this TV has no page for choosing a keyboard")
     }
 }

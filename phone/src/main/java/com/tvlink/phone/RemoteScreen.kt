@@ -85,12 +85,19 @@ fun RemoteScreen(full: Boolean, toFull: () -> Unit) {
     var live by rememberSaveable { mutableStateOf(false) }
     var sheet by rememberSaveable { mutableStateOf("") }
     var how by remember { mutableStateOf(false) }
+    var turning by remember { mutableStateOf(false) }
+    // The TV says by itself when they are on. If it does not work, how to do it by hand.
+    LaunchedEffect(turning, info.keyboard) { if (info.keyboard) turning = false else if (turning) { delay(20_000); turning = false; how = true } }
     val on = link == Link.ON
     // Keys go through the TV's keyboard; without it they do nothing, so they look switched off.
     val keys = on && info.keyboard
     val top: @Composable () -> Unit = {
         if (!on) Banner("Not connected to $name", "Try again", true) { Tv.retry() }
-        else if (!info.keyboard) Banner("Arrows and typing need TV Link keyboard 2 on the TV", "How?", false) { how = true }
+        else if (!info.keyboard) {
+            if (turning) Banner("Turning on the arrows…", "How?", false) { how = true }
+            // An older TV app opens a wrong page for this, so there it is only explained.
+            else Banner("Arrows and typing are off on the TV", if (info.choose) "Turn on" else "How?", false) { if (info.choose) turning = Tv.chooseKeyboard() else how = true }
+        }
     }
     val tools: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -140,8 +147,8 @@ fun RemoteScreen(full: Boolean, toFull: () -> Unit) {
         }
         VolumeBar(Modifier.padding(top = 16.dp, bottom = 16.dp).alpha(if (on) 1f else 0.4f))
     }
-    if (how) AlertDialog({ how = false }, { TextButton({ how = false; if (Tv.chooseKeyboard()) live = true }) { Text("Open it on the TV") } }, dismissButton = { TextButton({ how = false }) { Text("Close") } }, title = { Text("Turn on the arrows and typing") },
-        text = { Text("On the TV: Settings, Common, Input Method, and choose TV Link keyboard 2.\n\nOr open that page from here, and tap the keyboard in the picture of the TV screen.\n\nThis also lets TV Link start together with the TV.") })
+    if (how) AlertDialog({ how = false }, { TextButton({ how = false }) { Text("Close") } }, title = { Text("Turn on the arrows and typing") },
+        text = { Text("On the TV: Settings, Common, Input Method, and choose TV Link keyboard 2. Do not open System Recovery, right below it: that is for resetting the TV.\n\nThis also lets TV Link start together with the TV.") })
     if (sheet.isNotEmpty()) ModalBottomSheet({ sheet = "" }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
             when (sheet) {

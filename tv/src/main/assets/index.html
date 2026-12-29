@@ -457,8 +457,8 @@ kbd{display:inline-block;background:var(--key);border-radius:6px;padding:1px 7px
 <main id="main">
 <section class="view" id="v-remote" hidden>
   <header class="vh"><h1>Remote</h1></header>
-  <div id="kbwarn" class="banner" hidden>Arrows and typing need TV Link keyboard 2 on the TV.
-    <details><summary>How to turn it on</summary>Once, on the TV: open Settings, then Common, then Input Method, and choose TV Link keyboard 2. The volume, the TV screen and touching it work without this.</details></div>
+  <div id="kbwarn" class="banner" hidden>Arrows and typing are off on the TV. <button class="btn" id="kbon">Turn on</button>
+    <details><summary>By hand</summary>On the TV: open Settings, then Common, then Input Method, and choose TV Link keyboard 2. The volume, the TV screen and touching it work without this.</details></div>
   <div class="rgrid">
     <div class="card rpad" id="rpad">
       <div class="dpad">
@@ -785,6 +785,7 @@ function remoteUi(){const on=TV.keyboard!==false;$('#kbwarn').hidden=on;$('#rpad
   const playing=P.state==='playing';$('#rpp').replaceChildren(ic(playing?'pause':'play'),playing?'Pause':P.state&&P.state!=='idle'?'Play':'Play / Pause');
   $('#about').textContent=($('#tvname').textContent||'The TV')+(TV.version?' · TV Link '+TV.version:'')+(TV.content!=null?' · content version '+TV.content:'')}
 const key=k=>send({t:'key',k});
+$('#kbon').onclick=()=>send({t:'keyboard'});
 // Remote buttons react when pressed, not when let go, and the arrows repeat while held, like a real remote.
 $$('[data-key]').forEach(b=>{let rep=0,t0=0;const k=b.dataset.key,repeat=/^(UP|DOWN|LEFT|RIGHT|VOL_UP|VOL_DOWN|DELETE)$/.test(k);
   const stop=()=>{clearTimeout(t0);clearInterval(rep);t0=rep=0;b.classList.remove('down-now')};

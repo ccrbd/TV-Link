@@ -40,7 +40,7 @@ class MainActivity : Activity() {
         val menu = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_VERTICAL }
         resume = button("") { val r = Playback.command(this, "play", 0); if (r.isNotEmpty()) toast(r) }; menu.addView(resume)
         val library = button("Library: films, series and live TV") { startActivity(android.content.Intent(this, LibraryActivity::class.java)) }; menu.addView(library)
-        keyboard = button("") { Chosen.open(this) }; menu.addView(keyboard)
+        keyboard = button("") { Chosen.turnOn(this) }; menu.addView(keyboard)
         screen = button("") { if (!ScreenView.allowed) ScreenView.ask(this) else toast("Already allowed") }; menu.addView(screen)
         menu.addView(button("Forget all phones and computers") {
             AlertDialog.Builder(this).setTitle("Forget all phones and computers?").setMessage("Each one will need a new code.")
@@ -85,7 +85,7 @@ class MainActivity : Activity() {
         val next = Queue.current() ?: Queue.first()
         resume.visibility = if (next == null) android.view.View.GONE else android.view.View.VISIBLE
         resume.text = "▶  " + (next?.title ?: "")
-        keyboard.text = if (KeyboardService.instance != null) "✓  Remote control is on" else "Turn on remote control (choose TV Link keyboard 2)"
+        keyboard.text = if (KeyboardService.instance != null) "✓  Remote control is on" else "Turn on remote control (the phone's arrows)"
         screen.text = if (ScreenView.allowed) "✓  Screen view is allowed" else "Allow seeing this screen on the phone"
     }
 

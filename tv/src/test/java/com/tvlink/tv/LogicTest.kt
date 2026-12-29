@@ -173,4 +173,12 @@ class LogicTest {
         assertEquals(Guess("Ahsoka", 1, 1, null), SubSearch.guess("Ahsoka (2023) · S01E01 · Part One: Master")); assertEquals(Guess("Frozen", null, null, 2013), SubSearch.guess("Frozen (2013)")); assertEquals(Guess("The Film", null, null, 2011), SubSearch.guess("The.Film.2011.720p.BrRip.mkv"))
         assertEquals("%016x".format(200_000L), SubSearch.movieHash(200_000, ByteArray(65_536), ByteArray(65_536))); assertNull(SubSearch.movieHash(1000, ByteArray(1), ByteArray(1)))
     }
+
+    @Test fun theKeyboardRowIsWhereAndroidDrawsIt() {
+        // Measured on a 1920x1080 screen of 540 dp: two rows, 244 to 292 and 292 to 340.
+        val t = PickerRows.tries(540.0, 2, 1)
+        assertEquals(316.0 / 540, t[0], 0.001)
+        assertEquals(268.0 / 540, PickerRows.tries(540.0, 2, 0)[0], 0.001)
+        assertTrue(t.all { it in 0.1..0.95 })
+    }
 }
