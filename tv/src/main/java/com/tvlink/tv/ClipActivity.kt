@@ -80,7 +80,7 @@ class ClipActivity : Activity() {
     private val skipOn = Runnable { tell("step", JSONObject().put("d", 1)) }
     private val tick = object : Runnable {
         override fun run() {
-            if (id.isNotEmpty() && state == "opening" && !heard && now() - opened > 40_000) fail("${site()} does not answer")
+            if (id.isNotEmpty() && state == "opening" && !heard && now() - opened > 40_000) fail(if (site() == "Facebook") "Facebook does not show this video here; it may be private" else "YouTube does not answer")
             if (state == "playing" && now() - savedAt > 15_000) { savedAt = now(); publish(); tell("save") }
             publish(); main.postDelayed(this, 1000)
         }

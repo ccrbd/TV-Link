@@ -60,17 +60,56 @@ object Clip {
 
     fun siteName(key: String) = if (key.startsWith("yt:")) "YouTube video" else "Facebook video"
 
-    /** Its name, from YouTube's public service for that. Facebook has none without an account. */
-    fun title(r: Ref): String = if (r.site != "yt") "" else runCatching {
+    /** Its name, from YouTube's public service for that or from Facebook's page of the video; empty when they do not say. */
+    fun title(r: Ref): String = if (r.site != "yt") runCatching { facebook(r.url) }.getOrDefault("") else runCatching {
         val c = URL("https://www.youtube.com/oembed?format=json&url=" + java.net.URLEncoder.encode(r.url, "UTF-8")).openConnection() as HttpURLConnection
         try { c.connectTimeout = 6000; c.readTimeout = 8000; JSONObject(c.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8)).optString("title").trim().take(300) } finally { c.disconnect() }
     }.getOrDefault("")
 
-    /** Facebook's player needs the video's own address; a share link leads to it. The link itself when nothing better is found. */
+    /** The name in Facebook's "65K views · 1.3K reactions | What was written #tags | Page": the first line written, or else the page. */
+    fun facebookTitle(og: String): String {
+        val parts = og.split(" | ").map { it.trim() }.toMutableList()
+        if (parts.size > 1 && COUNTS.containsMatchIn(parts[0])) parts.removeAt(0)
+        if (parts.size > 1 && parts.last() == "Facebook") parts.removeAt(parts.size - 1) // phones are told the site's name too
+        val page = if (parts.size > 1) parts.removeAt(parts.size - 1) else ""
+        val line = parts.joinToString(" | ").lines().map { it.replace(TAGS, " ").replace(Regex("\\s+"), " ").trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+        val name = line.ifEmpty { page }
+        return if (name == "Facebook" || name.startsWith("Log in")) "" else name.take(200)
+    }
+    private val COUNTS = Regex("^[\\d.,]+\\s?[KMB]? (views?|plays?|reactions?|comments?|shares?)\\b")
+    private val TAGS = Regex("#[^\\s#]+")
+
+    /** What the start of a page says about itself ("title", "url"), in plain letters; null while it is not there. */
+    fun og(what: String, html: String): String? = Regex("<meta property=\"og:$what\" content=\"([^\"]*)\"").find(html)?.groupValues?.get(1)?.let { t ->
+        Regex("&(#x[0-9a-fA-F]{1,6}|#\\d{1,7}|amp|quot|lt|gt|apos|nbsp);").replace(t) { m ->
+            val e = m.groupValues[1]
+            when (e) { "amp" -> "&"; "quot" -> "\""; "lt" -> "<"; "gt" -> ">"; "apos" -> "'"; "nbsp" -> " "
+                else -> (if (e[1] == 'x') e.drop(2).toInt(16) else e.drop(1).toInt()).let { c -> if (Character.isValidCodePoint(c)) String(Character.toChars(c)) else "" } }
+        }
+    }
+
+    /** Facebook tells it in the video's public page, near the top; no more of the page is read than needed. */
+    private fun facebook(url: String): String {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 6000; c.readTimeout = 8000; c.setRequestProperty("Accept-Language", "en")
+            return readOg(c, "title")?.let { facebookTitle(it) } ?: ""
+        } finally { c.disconnect() }
+    }
+
+    private fun readOg(c: HttpURLConnection, what: String): String? {
+        val out = java.io.ByteArrayOutputStream(); val b = ByteArray(16384)
+        c.inputStream.use { s ->
+            while (out.size() < 300_000) { val n = s.read(b); if (n < 0) break; out.write(b, 0, n); og(what, out.toString("UTF-8"))?.let { return it } }
+        }
+        return null
+    }
+
+    /** Facebook's player needs the video's own address; a share link leads to it, or to a page that names it. The link itself when nothing better is found. */
     fun real(r: Ref, agent: String): String = real(r) { u ->
         runCatching {
             val c = URL(u).openConnection() as HttpURLConnection
-            try { c.instanceFollowRedirects = false; c.connectTimeout = 6000; c.readTimeout = 8000; c.setRequestProperty("User-Agent", agent); if (c.responseCode in 300..399) c.getHeaderField("Location") else null } finally { c.disconnect() }
+            try { c.instanceFollowRedirects = false; c.connectTimeout = 6000; c.readTimeout = 8000; c.setRequestProperty("User-Agent", agent); if (c.responseCode in 300..399) c.getHeaderField("Location") else readOg(c, "url") } finally { c.disconnect() }
         }.getOrNull()
     }
 

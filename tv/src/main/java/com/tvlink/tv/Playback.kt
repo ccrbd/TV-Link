@@ -169,7 +169,7 @@ object Playback {
         main.removeCallbacks(watch); main.postDelayed(watch, 1000)
     }
 
-    /** Looks up what YouTube videos are called, when the phone did not say. */
+    /** Looks up what YouTube and Facebook videos are called, when the phone did not say. */
     fun names(l: List<Item>) {
         for (i in l) if (i.title == Clip.siteName(i.key)) Subtitles.work.execute {
             val n = Clip.of(i.url)?.let { Clip.title(it) }.orEmpty()
@@ -179,6 +179,7 @@ object Playback {
 
     /** What a site tells about a video besides the video: its own subtitles, or the name of a pasted link. Asked for once, when it plays. */
     private fun extras(i: Item) {
+        if (i.clip) return names(listOf(i))
         val page = i.page
         if (page.isEmpty()) return
         i.page = ""

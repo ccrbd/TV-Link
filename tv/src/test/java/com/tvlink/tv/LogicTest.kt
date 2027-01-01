@@ -200,4 +200,17 @@ class LogicTest {
         assertEquals("https://www.facebook.com/reel/1234567890/", Clip.real(r) { "https://www.facebook.com/login/?next=https%3A%2F%2Fwww.facebook.com%2Freel%2F1234567890%2F" })
         assertEquals(r.url, Clip.real(r) { null }); assertEquals(r.url, Clip.real(r) { r.url })
     }
+
+    @Test fun facebookNamesAreCleanedUp() {
+        assertEquals("টাকার অবিশ্বাস্য যাত্রা", Clip.facebookTitle("2.1M views · 69K reactions | টাকার অবিশ্বাস্য যাত্রা\n #টাকা #Money #History | Science wave"))
+        assertEquals("How to share with just friends.", Clip.facebookTitle("65K views · 1.3K reactions | How to share with just friends. | Facebook"))
+        assertEquals("How to share with just friends.", Clip.facebookTitle("How to share with just friends. | Facebook | Facebook"))
+        assertEquals("Science wave", Clip.facebookTitle("#a | Science wave | Facebook"))
+        assertEquals("Science wave", Clip.facebookTitle("12 views | #a #b | Science wave"))
+        assertEquals("Part 1 | Cats", Clip.facebookTitle("1 view | Part 1 | Cats | Zoo"))
+        assertEquals("Just a name", Clip.facebookTitle("Just a name"))
+        assertEquals("", Clip.facebookTitle("Log in or sign up to view")); assertEquals("", Clip.facebookTitle("Facebook"))
+        assertEquals("সো & \"x\" 😀", Clip.og("title", "<meta property=\"og:title\" content=\"&#x9b8;&#x9cb; &amp; &quot;x&quot; &#128512;\" />"))
+        assertNull(Clip.og("title", "<meta property=\"og:title\" content=\"half"))
+    }
 }

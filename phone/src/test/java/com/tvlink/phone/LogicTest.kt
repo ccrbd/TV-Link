@@ -55,4 +55,17 @@ class LogicTest {
         for (u in listOf("https://www.facebook.com/share/v/AbC123/", "https://www.facebook.com/share/r/AbC/?mibextid=x", "https://fb.watch/AbC/", "https://www.facebook.com/facebook/videos/10153231379946729/", "https://m.facebook.com/watch/?v=10153231379946729", "https://www.facebook.com/reel/123456")) assertEquals(u, "Facebook", Clip.site(u))
         for (u in listOf("https://www.youtube.com/@x/live", "https://www.youtube.com/playlist?list=PL1", "https://www.facebook.com/page", "https://notyoutube.com/watch?v=aqz-KE-bpKQ", "http://x/a.mkv")) assertNull(u, Clip.site(u))
     }
+
+    @Test fun facebookNamesAreCleanedUp() {
+        assertEquals("টাকার অবিশ্বাস্য যাত্রা", Clip.facebookTitle("2.1M views · 69K reactions | টাকার অবিশ্বাস্য যাত্রা\n #টাকা #Money #History | Science wave"))
+        assertEquals("How to share with just friends.", Clip.facebookTitle("65K views · 1.3K reactions | How to share with just friends. | Facebook"))
+        assertEquals("How to share with just friends.", Clip.facebookTitle("How to share with just friends. | Facebook | Facebook"))
+        assertEquals("Science wave", Clip.facebookTitle("#a | Science wave | Facebook"))
+        assertEquals("Science wave", Clip.facebookTitle("12 views | #a #b | Science wave"))
+        assertEquals("Part 1 | Cats", Clip.facebookTitle("1 view | Part 1 | Cats | Zoo"))
+        assertEquals("Just a name", Clip.facebookTitle("Just a name"))
+        assertEquals("", Clip.facebookTitle("Log in or sign up to view")); assertEquals("", Clip.facebookTitle("Facebook"))
+        assertEquals("সো & \"x\" 😀", Clip.og("title", "<meta property=\"og:title\" content=\"&#x9b8;&#x9cb; &amp; &quot;x&quot; &#128512;\" />"))
+        assertNull(Clip.og("title", "<meta property=\"og:title\" content=\"half"))
+    }
 }
