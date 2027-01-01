@@ -44,6 +44,7 @@ object Playback {
     private lateinit var app: Context
     private var peer: Messenger? = null
     private var pid = 0
+    private var clip = false // the connected player is the one for YouTube and Facebook videos
     private var leaving = 0 // a player that said goodbye but may still be closing
     private var seen = 0L
     private var starting = 0L
@@ -132,6 +133,7 @@ object Playback {
     }
 
     private fun address(i: Item): String? {
+        if (i.clip) return i.url
         if (i.dev.isEmpty()) return Reach.known(i.url) ?: i.url
         if (i.path.startsWith("/b/")) return Relay.address(i.dev, i.path)
         return Devices.fileUrl(i.dev, i.path)
@@ -143,6 +145,13 @@ object Playback {
         if (Cast.on) Cast.stop() // and screen sharing
         if (Live.webOn) { Live.webOn = false; WebActivity.close(app) } // and a web channel
         active = true
+        if (peer != null && clip != i.clip) { // the other player makes way
+            val old = pid
+            peer?.post(JSONObject().put("c", "act").put("a", "stop").put("v", 0)); peer = null; pid = 0
+            starting = now(); starts = 1
+            main.postDelayed({ if (active && peer == null) open() }, 300)
+            main.postDelayed({ if (pid != old) Process.killProcess(old) }, 5000)
+        }
         val p = peer
         if (p == null) {
             if (starting == 0L) {
@@ -152,12 +161,20 @@ object Playback {
             publish(JSONObject().put("state", "opening").put("id", i.id).put("title", i.title).put("time", 0).put("length", i.ms).put("msg", ""))
         } else {
             time = if (from >= 0) from else Positions.resume(i.key); length = i.ms
-            p.post(JSONObject().put("c", "load").put("id", i.id).put("title", i.title).put("ms", i.ms).put("phone", i.dev.isNotEmpty()).put("browser", i.path.startsWith("/b/")).put("from", i.from).put("live", i.key.startsWith("live:"))
+            p.post(JSONObject().put("c", "load").put("id", i.id).put("title", i.title).put("ms", i.ms).put("phone", i.dev.isNotEmpty()).put("browser", i.path.startsWith("/b/")).put("from", i.from).put("live", i.key.startsWith("live:")).put("clip", if (i.clip) i.key else "")
                 .put("url", address(i) ?: "").put("pos", time).put("software", software).put("next", Queue.following()?.title ?: "")
                 .put("subs", i.subsJson()).put("pick", i.pick).put("delay", i.delay))
         }
         extras(i)
         main.removeCallbacks(watch); main.postDelayed(watch, 1000)
+    }
+
+    /** Looks up what YouTube videos are called, when the phone did not say. */
+    fun names(l: List<Item>) {
+        for (i in l) if (i.title == Clip.siteName(i.key)) Subtitles.work.execute {
+            val n = Clip.of(i.url)?.let { Clip.title(it) }.orEmpty()
+            if (n.isNotEmpty() && Queue.edit(i.id) { it.title = n }) main.post { if (Queue.current()?.id == i.id) peer?.post(JSONObject().put("c", "title").put("title", n)) }
+        }
     }
 
     /** What a site tells about a video besides the video: its own subtitles, or the name of a pasted link. Asked for once, when it plays. */
@@ -201,7 +218,7 @@ object Playback {
         }
     }
 
-    private fun open() { runCatching { app.startActivity(Intent(app, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Log.add("player did not open: $it") } }
+    private fun open() { runCatching { app.startActivity(Intent(app, if (Queue.current()?.clip == true) ClipActivity::class.java else PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.onFailure { Log.add("player did not open: $it") } }
 
     private val watch = object : Runnable {
         override fun run() {
@@ -268,9 +285,10 @@ object Playback {
             // The main process was started again while a video was playing: carry on with it.
             val goingOn = !active && o.optString("id").let { it.isNotEmpty() && it == Queue.current()?.id }
             if (goingOn) active = true
-            if (!active || reply == null) { reply?.post(JSONObject().put("c", "act").put("a", "stop").put("v", 0)); return }
+            val right = o.optBoolean("clip") == (Queue.current()?.clip == true)
+            if (!active || reply == null || !right) { reply?.post(JSONObject().put("c", "act").put("a", "stop").put("v", 0)); return }
             if (leaving == who) leaving = 0
-            peer = reply; pid = who; seen = now(); starting = 0
+            peer = reply; pid = who; clip = o.optBoolean("clip"); seen = now(); starting = 0
             runCatching { reply.binder.linkToDeath({ main.post { if (pid == who && active) again("player crashed") } }, 0) }
             if (goingOn) { Log.add("found the video still playing"); main.removeCallbacks(watch); main.postDelayed(watch, 1000) } else begin()
             return

@@ -97,7 +97,8 @@ fun PlayerScreen(p: Player, close: () -> Unit) {
                 }
                 if (!side) next()
                 VolumeBar(Modifier.padding(top = if (side) 8.dp else 24.dp))
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = if (side) 8.dp else 24.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (p.clip) Spacer(Modifier.size(24.dp)) // a site's own player has no such choices here
+                else Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = if (side) 8.dp else 24.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     if (p.audio.size > 2) Choice(Icons.Rounded.Audiotrack, "Audio", p.audio.map { it.id to it.name }, p.audioNow, true) { Tv.play("audio", it.toLong()) }
                     Choice(Icons.Rounded.Subtitles, "Subtitles", emptyList(), 0, true) { subs = true }
                     Choice(Icons.Rounded.Speed, if (p.rate == 100) "Speed" else "${p.rate / 100f}x", listOf(50, 75, 100, 125, 150, 175, 200).map { it to "${it / 100f}x" }, p.rate, true) { Tv.play("rate", it.toLong()) }

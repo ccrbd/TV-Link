@@ -513,7 +513,7 @@ kbd{display:inline-block;background:var(--key);border-radius:6px;padding:1px 7px
         <div class="btnrow"><button class="main" data-at="now"><svg class="i"><use href="#i-play"/></svg>Play now</button><button data-at="next"><svg class="i"><use href="#i-listnext"/></svg>Play next</button><button data-at="end"><svg class="i"><use href="#i-listadd"/></svg>Add to queue</button><button id="pickx" class="ghost">Cancel</button></div></div>
       <p class="dim small" style="margin:12px 0 0">The files are not copied to the TV: it plays them from here. Keep this page open, and this computer awake, while they play.</p></div>
     <div class="card"><h2>Play a video link</h2><form id="vf"><label class="dim small" for="url">Address of a video file or stream</label>
-      <input id="url" type="url" placeholder="http://…/movie.mkv" style="margin-top:6px">
+      <input id="url" type="url" placeholder="A video file, or a YouTube or Facebook video" style="margin-top:6px">
       <div class="btnrow"><button class="main"><svg class="i"><use href="#i-play"/></svg>Play now</button><button type="button" id="addq"><svg class="i"><use href="#i-listadd"/></svg>Add to queue</button></div></form></div>
     <div class="card"><h2>Show this computer on the TV</h2>
       <p id="castt" class="dim"></p>
@@ -830,7 +830,7 @@ function player(){const on=P.state&&P.state!=='idle',c=Q.items.find(i=>i.id===Q.
   $('#bnext').title=lv?'Next channel':'Next';$('#bnext').setAttribute('aria-label',$('#bnext').title);
   if(!drag){$('#tcur').textContent=on?clock(P.time):'0:00';$('#seek').value=on&&P.length?P.time/P.length*1000:0}
   $('#tlen').textContent=on&&P.length?clock(P.length):'';$('#seek').disabled=!on||!P.length;
-  const tr=on&&(P.audio||P.subs);$('#tracks').hidden=!tr;$('#notracks').hidden=!!tr;$('#trkb').hidden=lv;
+  const tr=on&&(P.audio||P.subs);$('#tracks').hidden=!tr;$('#notracks').hidden=!!tr;$('#trkb').hidden=lv||!!P.clip;
   if(tr){if(P.audio)opts('#audio',P.audio);if(P.subs)opts('#subs',P.subs);$('#delay').textContent=((P.delay||0)/1000).toFixed(1)+' s'}
   remoteUi();qNow();barUi()}
 function slideshow(){const b=$('#showbox');b.hidden=!S.on||!token;barUi();if(!S.on)return;const music=S.mode==='music';

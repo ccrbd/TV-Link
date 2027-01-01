@@ -49,4 +49,10 @@ class LogicTest {
         assertEquals("LEFT", stickWay(-60f, 62f, 100f, "LEFT")); assertEquals("DOWN", stickWay(-40f, 80f, 100f, "LEFT")) // slightly slanted holds, a clear turn turns
         assertEquals("RIGHT", stickWay(32f, 0f, 100f, "RIGHT")); assertEquals("", stickWay(32f, 0f, 100f)); assertEquals("", stickWay(20f, 0f, 100f, "RIGHT"))
     }
+
+    @Test fun linksToOneVideoOfASite() {
+        for (u in listOf("https://youtu.be/aqz-KE-bpKQ?si=abc", "https://www.youtube.com/watch?app=desktop&v=aqz-KE-bpKQ", "https://youtube.com/shorts/aqz-KE-bpKQ?feature=share", "https://m.youtube.com/watch?v=aqz-KE-bpKQ&t=5")) assertEquals(u, "YouTube", Clip.site(u))
+        for (u in listOf("https://www.facebook.com/share/v/AbC123/", "https://www.facebook.com/share/r/AbC/?mibextid=x", "https://fb.watch/AbC/", "https://www.facebook.com/facebook/videos/10153231379946729/", "https://m.facebook.com/watch/?v=10153231379946729", "https://www.facebook.com/reel/123456")) assertEquals(u, "Facebook", Clip.site(u))
+        for (u in listOf("https://www.youtube.com/@x/live", "https://www.youtube.com/playlist?list=PL1", "https://www.facebook.com/page", "https://notyoutube.com/watch?v=aqz-KE-bpKQ", "http://x/a.mkv")) assertNull(u, Clip.site(u))
+    }
 }

@@ -181,4 +181,23 @@ class LogicTest {
         assertEquals(268.0 / 540, PickerRows.tries(540.0, 2, 0)[0], 0.001)
         assertTrue(t.all { it in 0.1..0.95 })
     }
+
+    @Test fun sharedVideosOfYouTubeAndFacebookAreKnown() {
+        for (u in listOf("https://youtu.be/aqz-KE-bpKQ?si=abc", "https://www.youtube.com/watch?app=desktop&v=aqz-KE-bpKQ&list=PL1", "https://m.youtube.com/shorts/aqz-KE-bpKQ", "https://youtube.com/live/aqz-KE-bpKQ?feature=share", "https://music.youtube.com/watch?v=aqz-KE-bpKQ"))
+            assertEquals(u, "yt:aqz-KE-bpKQ", Clip.of(u)?.key)
+        for (u in listOf("https://www.youtube.com/@jamunatvbd/live", "https://m.youtube.com", "https://www.youtube.com/playlist?list=PL1", "https://notyoutube.com/watch?v=aqz-KE-bpKQ", "https://www.facebook.com/somepage", "http://x/film.mkv", "nothing"))
+            assertNull(u, Clip.of(u))
+        assertEquals(83_000L, Clip.of("https://youtu.be/aqz-KE-bpKQ?t=1m23s")!!.at); assertEquals(90_000L, Clip.time("90")); assertEquals(0L, Clip.time("x"))
+        assertEquals("fb:10153231379946729", Clip.of("https://www.facebook.com/facebook/videos/10153231379946729/")?.key)
+        assertEquals("fb:10153231379946729", Clip.of("https://m.facebook.com/watch/?v=10153231379946729&ref=sharing")?.key)
+        assertEquals("fb:1234567890", Clip.of("https://www.facebook.com/reel/1234567890")?.key)
+        assertEquals("fb:s/AbC123", Clip.of("https://www.facebook.com/share/v/AbC123/?mibextid=x")?.key)
+        assertEquals("fb:w/AbC123", Clip.of("https://fb.watch/AbC123/")?.key)
+    }
+    @Test fun aFacebookShareLinkLeadsToItsVideo() {
+        val r = Clip.of("https://www.facebook.com/share/r/AbC/")!!
+        assertEquals("https://www.facebook.com/reel/1234567890/", Clip.real(r) { "/reel/1234567890/?rdid=1" })
+        assertEquals("https://www.facebook.com/reel/1234567890/", Clip.real(r) { "https://www.facebook.com/login/?next=https%3A%2F%2Fwww.facebook.com%2Freel%2F1234567890%2F" })
+        assertEquals(r.url, Clip.real(r) { null }); assertEquals(r.url, Clip.real(r) { r.url })
+    }
 }

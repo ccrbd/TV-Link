@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:absolute;left:0;top:0;width:100%;height:100%}#p iframe{border:0}</style></head>
+<body><div id="p"></div><script>
+// One video in its site's own embedded player. Tells the TV app how it goes, and does what the TV app says (see ClipActivity).
+// Written for the old web engine of the TV. Can be updated without a new app (see Content.kt).
+var D = /*DATA*/{}, P = null, last = '', over = false;
+function say(o) { o.g = D.g; TVLink.say(JSON.stringify(o)) }
+function script(u) { var s = document.createElement('script'); s.src = u; s.onerror = function () { say({error: 'net'}) }; document.body.appendChild(s) }
+var act = function () {};
+function told(a, v) { try { act(a, v) } catch (e) { say({log: a + ': ' + e}) } }
+
+if (D.site === 'yt') {
+  window.onYouTubeIframeAPIReady = function () {
+    P = new YT.Player('p', {width: '100%', height: '100%', videoId: D.id,
+      playerVars: {autoplay: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, playsinline: 1, start: Math.floor(D.at / 1000), origin: location.origin},
+      events: {
+        onReady: function () { P.unMute(); P.setVolume(100); P.playVideo(); setInterval(tell, 500); tell() },
+        onStateChange: tell,
+        onError: function (e) { say({error: String(e.data)}) }
+      }})
+  };
+  var NAMES = {'-1': 'opening', 0: 'ended', 1: 'playing', 2: 'paused', 3: 'buffering', 5: 'paused'};
+  var tell = function () {
+    var s = NAMES[P.getPlayerState()] || 'opening', d = P.getVideoData ? P.getVideoData() || {} : {}, live = !!d.isLive;
+    if (s === 'ended') { if (!over) { over = true; say({state: 'ended'}) } return }
+    say({state: s, time: live ? 0 : P.getCurrentTime() || 0, length: live ? 0 : P.getDuration() || 0, title: d.title || ''})
+  };
+  act = function (a, v) { if (a === 'play') P.playVideo(); else if (a === 'pause') P.pauseVideo(); else if (a === 'seek') P.seekTo(v, true) };
+  script('https://www.youtube.com/iframe_api');
+} else {
+  var box = document.getElementById('p'), now = 'opening', vid = document.createElement('div');
+  box.style.cssText = 'display:flex;align-items:center;justify-content:center';
+  vid.className = 'fb-video'; vid.setAttribute('data-href', D.url); vid.setAttribute('data-width', '960');
+  vid.setAttribute('data-show-text', 'false'); vid.setAttribute('data-autoplay', 'true'); vid.setAttribute('data-allowfullscreen', 'false');
+  box.appendChild(vid);
+  // Facebook sizes its player by its own rules; it is scaled to fill the screen.
+  var fit = function () { var f = vid.querySelector('iframe'); if (!f || !f.offsetHeight) return; var k = Math.min(innerWidth / f.offsetWidth, innerHeight / f.offsetHeight); vid.style.flex = 'none'; vid.style.transform = 'scale(' + k + ')' };
+  setInterval(fit, 500);
+  window.fbAsyncInit = function () {
+    FB.init({xfbml: false, version: 'v19.0'});
+    FB.Event.subscribe('xfbml.ready', function (m) {
+      if (m.type !== 'video' || P) return;
+      P = m.instance;
+      P.subscribe('startedPlaying', function () { now = 'playing'; tell() }); P.subscribe('paused', function () { now = 'paused'; tell() });
+      P.subscribe('startedBuffering', function () { now = 'buffering'; tell() }); P.subscribe('finishedBuffering', function () { now = 'playing'; tell() });
+      P.subscribe('finishedPlaying', function () { if (!over) { over = true; say({state: 'ended'}) } });
+      P.subscribe('error', function () { say({error: 'fb'}) });
+      P.unmute(); P.setVolume(1); if (D.at > 0) P.seek(D.at / 1000); P.play(); setInterval(tell, 500); tell()
+    });
+    FB.XFBML.parse()
+  };
+  var tell = function () { if (!over) say({state: now, time: P.getCurrentPosition() || 0, length: P.getDuration() || 0}) };
+  act = function (a, v) { if (a === 'play') P.play(); else if (a === 'pause') P.pause(); else if (a === 'seek') P.seek(v) };
+  script('https://connect.facebook.net/en_US/sdk.js');
+}
+</script></body></html>

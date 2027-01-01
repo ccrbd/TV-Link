@@ -1,6 +1,6 @@
 # TV Link
 
-Use an Android TV from your phone and your computer: play the phone's videos, photos and music on the TV, keep a queue, use the phone as a remote, see and touch the TV screen, share the phone or computer screen, browse a home or ISP file server with posters, and watch live TV channels.
+Use an Android TV from your phone and your computer: play the phone's videos, photos and music on the TV, keep a queue, use the phone as a remote, see and touch the TV screen, share the phone or computer screen, browse a home or ISP file server with posters, watch live TV channels, and play one chosen YouTube or Facebook video by sharing its link (in the site's own embedded player, with no way from it to other videos).
 
 It was made for a Rangs TV (Android 9, 1 GB RAM) whose built-in casting app was poor, so the TV app is small and light. It should work on other Android TVs and TV boxes with Android 7 or later.
 

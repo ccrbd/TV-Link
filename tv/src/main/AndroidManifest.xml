@@ -38,6 +38,11 @@
             android:process=":player"
             android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation" />
 
+        <activity android:name=".ClipActivity" android:exported="false" android:launchMode="singleTask"
+            android:process=":clip" android:hardwareAccelerated="true"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|navigation" />
+
         <activity android:name=".CastActivity" android:exported="false" android:launchMode="singleTask"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:screenOrientation="landscape" />
         <activity android:name=".ShowActivity" android:exported="false" android:launchMode="singleTask"

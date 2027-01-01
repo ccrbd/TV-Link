@@ -17,6 +17,8 @@ class Item(val id: String, val key: String, var title: String, val ms: Long, val
     var along = false
     fun json() = JSONObject().put("id", id).put("key", key).put("title", title).put("ms", ms).put("url", url).put("dev", dev).put("path", path).put("from", from)
         .put("subs", JSONArray().apply { subs.forEach { put(it.json()) } }).put("pick", pick).put("delay", delay).put("page", page).put("along", along)
+    /** One YouTube or Facebook video, which [ClipActivity] plays. */
+    val clip get() = Clip.isKey(key)
     fun subsJson() = JSONArray().apply { subs.forEach { put(it.json()) } }
     companion object {
         fun of(o: JSONObject) = Item(o.getString("id"), o.getString("key"), o.getString("title"), o.optLong("ms"), o.optString("url"), o.optString("dev"), o.optString("path"), o.optString("from")).apply {

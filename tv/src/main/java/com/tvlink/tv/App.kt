@@ -18,6 +18,8 @@ class App : Application() {
         // The player and the browser have processes of their own and get everything they need from the main one.
         val me = File("/proc/self/cmdline").readText().trim('\u0000', ' ')
         if (me.endsWith(":player") || me.endsWith(":web")) return
+        // Two processes with a web engine must not share its files.
+        if (me.endsWith(":clip")) { if (android.os.Build.VERSION.SDK_INT >= 28) android.webkit.WebView.setDataDirectorySuffix("clip"); return }
         Log.init(this)
         // A crash is written to the log, so it can be found and fixed later.
         val before = Thread.getDefaultUncaughtExceptionHandler()

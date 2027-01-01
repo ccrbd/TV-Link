@@ -39,7 +39,7 @@ data class FoundTv(val id: String, val name: String, val host: String, val port:
 data class Track(val id: Int, val name: String)
 data class Player(
     val state: String = "idle", val id: String = "", val title: String = "", val time: Long = 0, val length: Long = 0, val msg: String = "", val rate: Int = 100,
-    val audio: List<Track> = emptyList(), val audioNow: Int = -1, val subs: List<Track> = emptyList(), val subNow: Int = -1, val delay: Long = 0,
+    val audio: List<Track> = emptyList(), val audioNow: Int = -1, val subs: List<Track> = emptyList(), val subNow: Int = -1, val delay: Long = 0, val clip: Boolean = false,
 ) { val on get() = state != "idle" }
 data class QItem(val id: String, val key: String, val title: String, val ms: Long, val dev: String, val from: String) {
     val live get() = key.startsWith("live:")
@@ -53,7 +53,7 @@ class Place(val pos: Long, val len: Long, val at: Long) {
     val part get() = if (len > 0) (pos.toFloat() / len).coerceIn(0f, 1f) else 0f
 }
 data class TvInfo(val version: String = "", val keyboard: Boolean = true, val screen: Boolean = false, val volume: Int = 0, val volumeMax: Int = 100, val muted: Boolean = false,
-                  val touch: Boolean = false, val style: SubStyle? = null, val fonts: List<String> = emptyList(), val choose: Boolean = false)
+                  val touch: Boolean = false, val style: SubStyle? = null, val fonts: List<String> = emptyList(), val choose: Boolean = false, val clips: Boolean = false)
 /** How subtitles look on the TV. Null on a TV app too old to change it. */
 data class SubStyle(val size: Int = 100, val color: Int = 0xFFFFFF, val font: String = "", val bold: Boolean = false, val outline: Int = 4, val box: Boolean = false, val margin: Int = 0) {
     fun json(): JSONObject = JSONObject().put("size", size).put("color", color).put("font", font).put("bold", bold).put("outline", outline).put("box", box).put("margin", margin)
@@ -358,7 +358,7 @@ object Tv {
                     if (f.exists()) { val t = runCatching { f.readText() }.getOrDefault(""); f.delete(); if (t.isNotEmpty()) ws?.send(JSONObject().put("t", "log").put("text", t.take(6000)).toString()) }
                 }
                 info.value = TvInfo(m.optString("version"), m.optBoolean("keyboard"), m.optBoolean("screen"), m.optInt("volume"), m.optInt("volumeMax", 100), m.optBoolean("muted"), m.optBoolean("touch"),
-                    SubStyle.of(m.optJSONObject("subStyle")), m.optJSONArray("fonts")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(), m.optBoolean("choose"))
+                    SubStyle.of(m.optJSONObject("subStyle")), m.optJSONArray("fonts")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(), m.optBoolean("choose"), m.optBoolean("clips"))
                 show.value = m.optJSONObject("show")?.let { o -> ShowState(o.optBoolean("on"), o.optInt("index"), o.optInt("count"), o.optBoolean("paused"), o.optInt("secs", 6),
                     o.optString("song"), o.optInt("songs"), o.optBoolean("musicOn"), o.optString("mode") == "music", o.optString("artist"),
                     o.optString("songPath").substringAfterLast('/').toLongOrNull() ?: 0, o.optInt("songIndex"), o.optString("next"),
@@ -366,7 +366,7 @@ object Tv {
                 val p = m.getJSONObject("player")
                 fun tracks(k: String) = p.optJSONObject(k)?.optJSONArray("all")?.objects()?.map { Track(it.getInt("id"), it.getString("name")) } ?: emptyList()
                 player.value = Player(p.optString("state", "idle"), p.optString("id"), p.optString("title"), p.optLong("time"), p.optLong("length"), p.optString("msg"), p.optInt("rate", 100),
-                    tracks("audio"), p.optJSONObject("audio")?.optInt("now", -1) ?: -1, tracks("subs"), p.optJSONObject("subs")?.optInt("now", -1) ?: -1, p.optLong("delay"))
+                    tracks("audio"), p.optJSONObject("audio")?.optInt("now", -1) ?: -1, tracks("subs"), p.optJSONObject("subs")?.optInt("now", -1) ?: -1, p.optLong("delay"), p.optBoolean("clip"))
             }
             "queue" -> queue.value = Queue(m.getJSONArray("items").objects().map { QItem(it.getString("id"), it.getString("key"), it.getString("title"), it.optLong("ms"), it.optString("dev"), it.optString("from")) }, m.optString("cur"))
             "positions" -> { val o = m.getJSONObject("map"); places.value = o.keys().asSequence().associateWith { place(o.getJSONArray(it)) } }

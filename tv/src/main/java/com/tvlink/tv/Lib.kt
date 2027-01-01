@@ -172,6 +172,9 @@ object Lib {
 
     /** A video on the web to put in the queue. One of dflix gets its proper name, and its subtitles when it starts. */
     fun item(url: String, title: String, page: String, ms: Long, from: String): Item {
+        Clip.of(url)?.let { r ->
+            return Item(Queue.newId(), r.key, title.ifEmpty { Clip.siteName(r.key) }.take(300), 0, if (r.at > 0) url else r.url, "", "", from)
+        }
         val k = Sites.known(url); val site = Dflix.isFile(url)
         val name = k?.title ?: title.ifEmpty { name(url).ifEmpty { url.take(100) } }
         if (k != null) Sites.keep(url)

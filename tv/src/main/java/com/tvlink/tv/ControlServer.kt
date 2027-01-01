@@ -203,7 +203,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
     private val audio get() = c.getSystemService(AudioManager::class.java)
 
     private fun state() = JSONObject().put("t", "state").put("version", BuildConfig.VERSION_NAME)
-        .put("keyboard", KeyboardService.instance != null).put("screen", ScreenView.allowed).put("touch", touchable).put("choose", true)
+        .put("keyboard", KeyboardService.instance != null).put("screen", ScreenView.allowed).put("touch", touchable).put("choose", true).put("clips", true)
         .put("volume", audio.getStreamVolume(AudioManager.STREAM_MUSIC)).put("volumeMax", audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC))
         .put("muted", audio.isStreamMute(AudioManager.STREAM_MUSIC))
         .put("player", Playback.snapshot).put("show", Show.snapshot).put("cast", Cast.snapshot)
@@ -230,6 +230,7 @@ class ControlServer(private val c: Context) : NanoWSD(PORT) {
                 val at = o.optString("at")
                 val n = Queue.add(items, at)
                 for (k in 0 until minOf(n, items.size)) subsFor(items[k], a.getJSONObject(k), d)
+                Playback.names(items.take(n).filter { it.clip })
                 if (n < items.size) return "The queue is full, $n of ${items.size} were added"
                 if (at == "now") Playback.load(c)
             }

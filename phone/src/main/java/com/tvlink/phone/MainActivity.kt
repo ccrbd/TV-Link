@@ -389,7 +389,7 @@ private fun PasteDialog(close: () -> Unit) {
     AlertDialog(close, title = { Text("Play a link") }, text = {
         Column {
             OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), placeholder = { Text("https://…") }, maxLines = 4, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                supportingText = { Text(if (text.isNotBlank() && ok == null) "This is not a link" else "A video file or stream, or any web page") }, isError = text.isNotBlank() && ok == null,
+                supportingText = { Text(if (text.isNotBlank() && ok == null) "This is not a link" else "A YouTube or Facebook video, a video file or stream, or any web page") }, isError = text.isNotBlank() && ok == null,
                 trailingIcon = { if (text.isNotEmpty()) IconButton({ text = "" }) { Icon(Icons.Rounded.Close, "Clear") } })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton({ text = clip.getText()?.text.orEmpty() }) { Icon(Icons.Rounded.ContentPaste, null); Text("Paste", Modifier.padding(start = 8.dp)) }
@@ -418,12 +418,19 @@ private fun OfferDialog(o: Offer, close: () -> Unit) {
         else -> if (s.size == 1) s[0].second else count(s.size, "song")
     }
     val left = o.skipped + if (v.isNotEmpty()) p.size + s.size else 0
+    // One YouTube or Facebook video: the TV plays just that. Its name is looked up, to see that it is the right one.
+    val info by Tv.info.collectAsState()
+    val clip = if (v.size == 1 && v[0].url.isNotEmpty() && info.clips) Clip.site(v[0].url) else null
+    var named by remember(o) { mutableStateOf("") }
+    LaunchedEffect(o, clip) { if (clip != null) named = Clip.title(v[0].url) }
+    fun send(at: String) { Tv.addShared(if (clip != null) listOf(SharedVideo(named, v[0].url)) else v, at); close() }
     AlertDialog(close, title = { Text(if (v.isEmpty() && p.isNotEmpty()) "Show on ${Tv.name.value}" else "Play on ${Tv.name.value}") }, text = {
         Column {
-            Text(what, maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Text(if (clip != null) named.ifEmpty { "$clip video" } else what, maxLines = 4, overflow = TextOverflow.Ellipsis)
             if (v.size in 2..5) Text(v.joinToString("\n") { "• " + it.title }, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, maxLines = 5, overflow = TextOverflow.Ellipsis)
             if (v.size == 1 && v[0].subs.isNotEmpty()) Text("With subtitles from the app", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (left > 0) Text("${count(left, "item")} left out: share photos and songs apart from videos; web photos and songs cannot be shown.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (clip != null) Text("The TV plays only this video from $clip, and nobody can go on to others there.", Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (!on) Text("Connecting to the TV…", Modifier.padding(top = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }, confirmButton = {
@@ -431,13 +438,13 @@ private fun OfferDialog(o: Offer, close: () -> Unit) {
             TextButton(close) { Text("Cancel") }
             when {
                 // A link to a page (YouTube, Facebook) rather than a video file opens in the TV's browser.
-                v.size == 1 && v[0].url.isNotEmpty() && !videoFile(v[0].url) -> {
+                clip == null && v.size == 1 && v[0].url.isNotEmpty() && !videoFile(v[0].url) -> {
                     TextButton({ Tv.addShared(v, "now"); close() }, enabled = on) { Text("Play as video") }
                     TextButton({ Tv.web(v[0].url); close() }, enabled = on) { Text("Open page") }
                 }
                 v.isNotEmpty() -> {
-                    TextButton({ Tv.addShared(v, "end"); close() }, enabled = on) { Text("Add to queue") }
-                    TextButton({ Tv.addShared(v, "now"); close() }, enabled = on) { Text("Play now") }
+                    TextButton({ send("end") }, enabled = on) { Text("Add to queue") }
+                    TextButton({ send("now") }, enabled = on) { Text("Play now") }
                 }
                 p.isNotEmpty() -> TextButton({ Tv.showShared(p, s); close() }, enabled = on) { Text("Show") }
                 else -> TextButton({ Tv.showShared(emptyList(), s); close() }, enabled = on) { Text("Play") }
